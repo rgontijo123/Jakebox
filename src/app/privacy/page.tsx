@@ -57,7 +57,7 @@ const DOC: Record<"en" | "pt", LegalDocContent> = {
       {
         title: "5. Your rights",
         body: [
-          "You can delete individual songs or voice recordings, or make a public song private, directly from your library at any time. To request deletion of your entire account and associated data, contact the support address listed in your account.",
+          "You can delete individual songs or voice recordings, or make a public song private, directly from your library at any time. To delete your entire account and associated data, follow the steps at jakeboxmusic.com/delete-account.",
         ],
       },
       { title: "6. Children", body: ["Jakebox is not directed at children under 13, and we don't knowingly collect their data."] },
@@ -120,7 +120,7 @@ const DOC: Record<"en" | "pt", LegalDocContent> = {
       {
         title: "5. Seus direitos",
         body: [
-          "Você pode excluir músicas ou gravações de voz, ou deixar privada uma música pública, a qualquer momento na sua biblioteca. Para pedir a exclusão da conta inteira e dos dados associados, fale com o contato de suporte indicado na sua conta.",
+          "Você pode excluir músicas ou gravações de voz, ou deixar privada uma música pública, a qualquer momento na sua biblioteca. Para excluir a conta inteira e os dados associados, siga os passos em jakeboxmusic.com/delete-account.",
         ],
       },
       { title: "6. Crianças", body: ["O Jakebox não é destinado a menores de 13 anos, e não coletamos intencionalmente dados deles."] },

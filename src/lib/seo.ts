@@ -6,7 +6,7 @@ import type { Locale } from "@/lib/i18n/translations";
 export const SITE_URL = "https://jakeboxmusic.com";
 
 type Copy = { title: string; description: string };
-type PageKey = "home" | "radio" | "explore" | "pricing" | "contact" | "terms" | "privacy" | "login" | "signup";
+type PageKey = "home" | "radio" | "explore" | "pricing" | "contact" | "terms" | "privacy" | "delete-account" | "login" | "signup";
 
 const COPY: Record<PageKey, Record<Locale, Copy>> = {
   home: {
@@ -66,6 +66,10 @@ const COPY: Record<PageKey, Record<Locale, Copy>> = {
   privacy: {
     en: { title: "Privacy Policy", description: "How Jakebox collects, uses and protects your data." },
     pt: { title: "Política de Privacidade", description: "Como o Jakebox coleta, usa e protege seus dados." },
+  },
+  "delete-account": {
+    en: { title: "Delete your account", description: "How to delete your Jakebox account and the data associated with it." },
+    pt: { title: "Excluir sua conta", description: "Como excluir sua conta do Jakebox e os dados associados a ela." },
   },
   login: {
     en: { title: "Log in", description: "Log in to Jakebox to create AI songs and music videos." },
