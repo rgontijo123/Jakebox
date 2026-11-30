@@ -256,6 +256,12 @@ export const GENRES: Genre[] = [
         prompt:
           "Romantic orchestral duet ballad, 70 BPM, piano, lush strings, soft drums, male and female vocals alternating verses and harmonizing in the chorus, timeless and heartfelt",
       },
+      {
+        name: { en: "Brazilian romantic R&B duet (90s charme)", pt: "Charme romântico anos 90 (dueto)" },
+        prompt:
+          "1990s Brazilian romantic R&B charme ballad, 72 BPM, smooth drum machine groove with soft snaps, warm Rhodes and synth pads, round synth bass, gentle sax and guitar fills, male and female duet vocals in Brazilian Portuguese trading verses and harmonizing in the chorus, smooth backing vocal harmonies, heartfelt and nostalgic love song",
+        language: "pt-BR",
+      },
     ],
   },
   {
@@ -295,6 +301,12 @@ export const GENRES: Genre[] = [
         name: { en: "Modern forró", pt: "Forró moderno" },
         prompt:
           "Modern forró, 125 BPM, accordion, electric bass, drums, keyboards, upbeat party chorus, vocal in Brazilian Portuguese",
+        language: "pt-BR",
+      },
+      {
+        name: { en: "Piseiro", pt: "Piseiro" },
+        prompt:
+          "Piseiro, 150 BPM, electronic northeastern Brazilian dance groove, punchy synth keyboard riffs imitating accordion, pulsing electronic bass, programmed zabumba-style kick and snare, catchy repetitive chorus, energetic party vocal in Brazilian Portuguese",
         language: "pt-BR",
       },
     ],
