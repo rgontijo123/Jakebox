@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { execFile, spawn } from "node:child_process";
-import { unlink, writeFile } from "node:fs/promises";
+import { readFile, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -74,4 +74,35 @@ export function transcodeToMp3(input: Buffer): Promise<Buffer> {
     proc.stdin.write(input);
     proc.stdin.end();
   });
+}
+
+/** MP3 with the song's cover embedded as ID3 artwork (plus title/artist), for
+ * downloads -- phones and music apps show it as the album art. Audio is
+ * copied, not re-encoded. Falls back to the plain file on any failure. */
+export async function mp3WithCover(audio: Buffer, cover: Buffer, tags: { title: string; artist: string }): Promise<Buffer> {
+  const id = randomUUID();
+  const inPath = path.join(os.tmpdir(), `jakebox-dl-${id}.mp3`);
+  const coverPath = path.join(os.tmpdir(), `jakebox-dl-${id}.jpg`);
+  const outPath = path.join(os.tmpdir(), `jakebox-dl-${id}-out.mp3`);
+  try {
+    await writeFile(inPath, audio);
+    await writeFile(coverPath, cover);
+    await execFileAsync(ffmpegPath, [
+      "-y", "-i", inPath, "-i", coverPath,
+      "-map", "0:a", "-map", "1:v",
+      "-c", "copy", "-id3v2_version", "3",
+      "-metadata", `title=${tags.title}`,
+      "-metadata", `artist=${tags.artist}`,
+      "-metadata:s:v", "title=Album cover",
+      "-metadata:s:v", "comment=Cover (front)",
+      "-disposition:v", "attached_pic",
+      outPath,
+    ]);
+    return await readFile(outPath);
+  } catch (err) {
+    console.warn("Couldn't embed cover art, serving plain audio", err);
+    return audio;
+  } finally {
+    await Promise.all([inPath, coverPath, outPath].map((p) => unlink(p).catch(() => {})));
+  }
 }

@@ -1,4 +1,4 @@
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 
 /** Local-disk storage for generated audio/video, kept outside `public/` so
@@ -7,13 +7,28 @@ import path from "node:path";
  * Supabase/S3 storage later without changing callers -- they only deal with
  * an opaque `storageKey`. */
 
+/** Write to a temp name and rename into place, so the real key only ever
+ * points at a complete file. A plain writeFile that hits a full disk (or a
+ * restart mid-write) leaves a truncated file behind -- which videoReconcile
+ * then happily linked to the song, giving a black, unplayable video. */
+async function writeAtomic(filePath: string, buffer: Buffer): Promise<void> {
+  const tmp = `${filePath}.partial`;
+  try {
+    await writeFile(tmp, buffer);
+    await rename(tmp, filePath);
+  } catch (err) {
+    await unlink(tmp).catch(() => {});
+    throw err;
+  }
+}
+
 const SONGS_ROOT = path.join(process.cwd(), "storage", "songs");
 const VIDEOS_ROOT = path.join(process.cwd(), "storage", "videos");
 const THUMBNAILS_ROOT = path.join(process.cwd(), "storage", "thumbnails");
 
 export async function saveSongAudio(storageKey: string, buffer: Buffer): Promise<void> {
   await mkdir(SONGS_ROOT, { recursive: true });
-  await writeFile(path.join(SONGS_ROOT, storageKey), buffer);
+  await writeAtomic(path.join(SONGS_ROOT, storageKey), buffer);
 }
 
 export async function readSongAudio(storageKey: string): Promise<Buffer> {
@@ -26,7 +41,7 @@ export function newStorageKey(generationId: string, format: string): string {
 
 export async function saveSongVideo(storageKey: string, buffer: Buffer): Promise<void> {
   await mkdir(VIDEOS_ROOT, { recursive: true });
-  await writeFile(path.join(VIDEOS_ROOT, storageKey), buffer);
+  await writeAtomic(path.join(VIDEOS_ROOT, storageKey), buffer);
 }
 
 export async function readSongVideo(storageKey: string): Promise<Buffer> {
@@ -39,7 +54,7 @@ export function newVideoStorageKey(generationId: string): string {
 
 export async function saveSongThumbnail(storageKey: string, buffer: Buffer): Promise<void> {
   await mkdir(THUMBNAILS_ROOT, { recursive: true });
-  await writeFile(path.join(THUMBNAILS_ROOT, storageKey), buffer);
+  await writeAtomic(path.join(THUMBNAILS_ROOT, storageKey), buffer);
 }
 
 export async function readSongThumbnail(storageKey: string): Promise<Buffer> {
@@ -58,7 +73,7 @@ const CLIP_VIDEOS_ROOT = path.join(process.cwd(), "storage", "clip-videos");
 
 export async function saveClipVideo(storageKey: string, buffer: Buffer): Promise<void> {
   await mkdir(CLIP_VIDEOS_ROOT, { recursive: true });
-  await writeFile(path.join(CLIP_VIDEOS_ROOT, storageKey), buffer);
+  await writeAtomic(path.join(CLIP_VIDEOS_ROOT, storageKey), buffer);
 }
 
 export async function readClipVideo(storageKey: string): Promise<Buffer> {
