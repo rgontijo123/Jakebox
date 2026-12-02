@@ -5,6 +5,16 @@ import Image from "next/image";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { RADIO_EPOCH, STATION_TZ, partOfDay, type RadioItem } from "@/lib/radioShared";
 
+/** How far behind (or ahead of) the live clock a listener may run before we
+ * jump back to it. Small lags are absorbed so changes stay seamless. */
+const MAX_DRIFT_MS = 15_000;
+
+type AudioRef = { current: HTMLAudioElement | null };
+/** [on air, idle] */
+function decksOf(a: AudioRef, b: AudioRef, onAir: { current: number }) {
+  return onAir.current === 0 ? [a.current, b.current] : [b.current, a.current];
+}
+
 type Programme = { items: RadioItem[]; cycleMs: number; skewMs: number };
 
 /** Where the shared loop is right now (same maths as positionAt in lib/radio,
@@ -109,12 +119,14 @@ type InstallPrompt = Event & { prompt: () => Promise<void> };
 
 export function RadioLive() {
   const { t } = useLocale();
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const preloadRef = useRef<HTMLAudioElement | null>(null);
+  // Two players: one on air, the other already holding the next item, so a
+  // change-over is just "start the other one" -- no load, no dead air.
+  const deckA = useRef<HTMLAudioElement | null>(null);
+  const deckB = useRef<HTMLAudioElement | null>(null);
+  const onAirRef = useRef(0);
   const programmeRef = useRef<Programme | null>(null);
   const currentRef = useRef<{ id: string; index: number } | null>(null);
   const playingRef = useRef(false);
-  const waitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastProgressRef = useRef({ time: 0, at: 0 });
   const [programme, setProgramme] = useState<Programme | null>(null);
   const [index, setIndex] = useState(-1);
@@ -160,9 +172,11 @@ export function RadioLive() {
   }, []);
 
   useEffect(() => {
-    if (!audioRef.current) return;
-    audioRef.current.volume = volume;
-    audioRef.current.muted = muted;
+    for (const a of [deckA.current, deckB.current]) {
+      if (!a) continue;
+      a.volume = volume;
+      a.muted = muted;
+    }
   }, [volume, muted]);
 
   useEffect(() => {
@@ -176,16 +190,26 @@ export function RadioLive() {
 
   const radioTitle = t("radio_title");
   const playItem = useCallback(async (p: Programme, i: number, offsetMs: number) => {
-    const audio = audioRef.current;
+    const [onAir, spare] = decksOf(deckA, deckB, onAirRef);
     const item = p.items[i];
-    if (!audio || !item || !playingRef.current) return;
-    if (waitRef.current) clearTimeout(waitRef.current);
-    waitRef.current = null;
+    if (!onAir || !spare || !item || !playingRef.current) return;
     currentRef.current = { id: item.id, index: i };
     setIndex(i);
     setElapsedMs(offsetMs);
-    audio.src = srcFor(p, item);
-    audio.currentTime = offsetMs / 1000;
+    const url = srcFor(p, item);
+    let audio = onAir;
+    if (offsetMs === 0 && spare.dataset.src === url) {
+      // Next item is already buffered on the other deck: switch decks.
+      onAir.pause();
+      onAirRef.current ^= 1;
+      audio = spare;
+      audio.currentTime = 0;
+    } else {
+      spare.pause();
+      audio.src = url;
+      audio.dataset.src = url;
+      audio.currentTime = offsetMs / 1000;
+    }
     lastProgressRef.current = { time: offsetMs / 1000, at: Date.now() };
     try {
       await audio.play();
@@ -195,11 +219,16 @@ export function RadioLive() {
       setPlaying(false);
       return;
     }
-    // Warm the cache for whatever comes next so the change-over is instant.
+    // Load whatever comes next onto the idle deck.
     const next = p.items[(i + 1) % p.items.length];
-    if (next && preloadRef.current) {
-      preloadRef.current.src = srcFor(p, next);
-      preloadRef.current.load();
+    const idle = decksOf(deckA, deckB, onAirRef)[1];
+    if (next && idle) {
+      const nextUrl = srcFor(p, next);
+      if (idle.dataset.src !== nextUrl) {
+        idle.src = nextUrl;
+        idle.dataset.src = nextUrl;
+        idle.load();
+      }
     }
     if ("mediaSession" in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
@@ -219,25 +248,21 @@ export function RadioLive() {
     if (pos.index >= 0) void playItem(p, pos.index, pos.offsetMs);
   }, [playItem]);
 
-  /** Current item finished: if the clock says its slot isn't over yet (the
-   * file was a hair shorter), wait those few ms so we stay on the clock;
-   * otherwise go to wherever the clock is. We never drift, so a refresh lands
-   * on the same song at the same second. */
+  /** Current item finished: start the next one straight away, from the top
+   * (no silence, no clipped intro), as long as we're within a few seconds of
+   * the live clock; a bigger gap (stalled phone, programme changed) jumps
+   * back to wherever the clock is. */
   const advance = useCallback(() => {
     const p = programmeRef.current;
     const cur = currentRef.current;
     if (!p || !cur || !playingRef.current) return;
+    if (p.items[cur.index]?.id !== cur.id) return syncToLive();
+    const next = (cur.index + 1) % p.items.length;
     const pos = locate(p);
-    const live = p.items[pos.index];
-    if (live?.id === cur.id) {
-      const remaining = live.durationMs - pos.offsetMs;
-      if (remaining > 4000) return syncToLive();
-      const next = (pos.index + 1) % p.items.length;
-      if (waitRef.current) clearTimeout(waitRef.current);
-      waitRef.current = setTimeout(() => void playItem(p, next, 0), remaining);
-    } else {
-      syncToLive();
-    }
+    const ahead = pos.index === cur.index && p.items[cur.index].durationMs - pos.offsetMs <= MAX_DRIFT_MS;
+    const behindMs = pos.index === next ? pos.offsetMs : Infinity;
+    if (ahead || behindMs <= MAX_DRIFT_MS) void playItem(p, next, 0);
+    else syncToLive();
   }, [playItem, syncToLive]);
 
   // Watchdog: a stalled stream (lock screen, weak signal) or a drift of more
@@ -245,10 +270,10 @@ export function RadioLive() {
   useEffect(() => {
     if (!playing) return;
     const id = setInterval(() => {
-      const audio = audioRef.current;
+      const audio = decksOf(deckA, deckB, onAirRef)[0];
       const p = programmeRef.current;
       const cur = currentRef.current;
-      if (!audio || !p || !cur || waitRef.current) return;
+      if (!audio || !p || !cur) return;
       const now = Date.now();
       if (audio.currentTime !== lastProgressRef.current.time) {
         lastProgressRef.current = { time: audio.currentTime, at: now };
@@ -257,7 +282,7 @@ export function RadioLive() {
         return;
       }
       const pos = locate(p);
-      if (p.items[pos.index]?.id === cur.id && Math.abs(pos.offsetMs - audio.currentTime * 1000) > 3000) syncToLive();
+      if (p.items[pos.index]?.id === cur.id && Math.abs(pos.offsetMs - audio.currentTime * 1000) > MAX_DRIFT_MS) syncToLive();
     }, 2000);
     return () => clearInterval(id);
   }, [playing, syncToLive]);
@@ -283,13 +308,12 @@ export function RadioLive() {
   const stop = useCallback(() => {
     playingRef.current = false;
     setPlaying(false);
-    if (waitRef.current) clearTimeout(waitRef.current);
-    waitRef.current = null;
     currentRef.current = null;
-    const audio = audioRef.current;
-    if (audio) {
+    for (const audio of [deckA.current, deckB.current]) {
+      if (!audio) continue;
       audio.pause();
       audio.removeAttribute("src");
+      delete audio.dataset.src;
       audio.load();
     }
   }, []);
@@ -317,30 +341,36 @@ export function RadioLive() {
   const progress = current ? Math.min(1, elapsedMs / current.durationMs) : 0;
   const cover = current?.cover ?? null;
 
+  // Both decks share these; only the deck on air acts on its events.
+  const onAirDeck = () => decksOf(deckA, deckB, onAirRef)[0];
+  const deckEvents = {
+    onTimeUpdate: (e: React.SyntheticEvent<HTMLAudioElement>) => {
+      const a = e.currentTarget;
+      if (!playingRef.current || a !== onAirDeck()) return;
+      setElapsedMs(a.currentTime * 1000);
+      // The slot's end is the end, even if the file runs a bit longer.
+      const p = programmeRef.current;
+      const cur = currentRef.current;
+      const item = p && cur ? p.items[cur.index] : null;
+      if (item && cur && item.id === cur.id && !a.paused && a.currentTime * 1000 >= item.durationMs) {
+        a.pause();
+        advance();
+      }
+    },
+    onEnded: (e: React.SyntheticEvent<HTMLAudioElement>) => {
+      if (e.currentTarget === onAirDeck()) advance();
+    },
+    onError: (e: React.SyntheticEvent<HTMLAudioElement>) => {
+      const a = e.currentTarget;
+      if (a !== onAirDeck()) delete a.dataset.src; // preload failed: load normally later
+      else if (playingRef.current) setTimeout(syncToLive, 1500);
+    },
+  };
+
   return (
     <div className="w-full flex flex-col gap-5">
-      <audio
-        ref={audioRef}
-        preload="auto"
-        onTimeUpdate={(e) => {
-          const a = e.currentTarget;
-          if (!playingRef.current) return;
-          setElapsedMs(a.currentTime * 1000);
-          // The slot's end is the end, even if the file runs a bit longer.
-          const p = programmeRef.current;
-          const cur = currentRef.current;
-          const item = p && cur ? p.items[cur.index] : null;
-          if (item && cur && item.id === cur.id && !a.paused && a.currentTime * 1000 >= item.durationMs) {
-            a.pause();
-            advance();
-          }
-        }}
-        onEnded={advance}
-        onError={() => {
-          if (playingRef.current) setTimeout(syncToLive, 1500);
-        }}
-      />
-      <audio ref={preloadRef} preload="auto" muted className="hidden" />
+      <audio ref={deckA} preload="auto" {...deckEvents} />
+      <audio ref={deckB} preload="auto" {...deckEvents} />
 
       {/* the radio */}
       <div className="relative rounded-[28px] border border-black/70 bg-gradient-to-b from-[#2b2b30] via-[#1c1c20] to-[#121214] p-4 sm:p-6 shadow-[0_30px_60px_rgba(0,0,0,.55),inset_0_1px_0_rgba(255,255,255,.12),inset_0_-2px_0_rgba(0,0,0,.6)]">
