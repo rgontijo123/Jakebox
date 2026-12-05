@@ -1,0 +1,194 @@
+/* The lyrics page: a ruled notebook sheet on the dark Jakebox desk. */
+
+.page {
+  --paper: #fbf7ee;
+  --rule: #cfdcec;
+  --margin: #f1a7a7;
+  --pen: #1f2a44;
+  position: relative;
+  background-color: var(--paper);
+  background-image: linear-gradient(90deg, transparent 60px, var(--margin) 60px, var(--margin) 62px, transparent 62px);
+  color: var(--pen);
+  border-radius: 4px 12px 12px 4px;
+  padding: 26px clamp(14px, 3vw, 28px) 22px 76px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 0 #e7dfcd, 0 4px 0 #f3ecdc;
+}
+
+.holes {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44px;
+  background: radial-gradient(circle at 24px 40px, #0d0d10 7px, rgba(0, 0, 0, 0.25) 8px, transparent 9px) 0 0 / 44px 72px repeat-y;
+}
+
+.hint {
+  font-size: 15px;
+  color: #7c8396;
+  margin: 0 0 16px;
+}
+
+.sec {
+  position: relative;
+  margin: 0 0 22px;
+}
+
+.focus::before {
+  content: "";
+  position: absolute;
+  left: -46px;
+  top: 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.ctl {
+  font: 500 14px var(--font-geist-sans), system-ui, sans-serif;
+  background: transparent;
+  color: #5b6274;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 6px;
+  min-height: 34px;
+  cursor: pointer;
+}
+.ctl:hover,
+.ctl:focus {
+  border-color: #d9d2c2;
+  outline: none;
+}
+.ctl option {
+  color: #18181b;
+}
+
+.type {
+  font-weight: 700;
+  color: #1d1d1f;
+  background: var(--c);
+  border-radius: 4px;
+  padding: 5px 10px;
+  transform: rotate(-1.2deg);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12);
+}
+.live .type {
+  box-shadow: 0 0 0 3px rgba(226, 139, 61, 0.5);
+}
+
+.bars {
+  width: 3.6em;
+}
+
+.small {
+  color: #7c8396;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon {
+  background: none;
+  border: 1px solid transparent;
+  color: #8b91a1;
+  border-radius: 6px;
+  width: 34px;
+  height: 34px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.icon:hover {
+  border-color: #d9d2c2;
+  color: var(--pen);
+}
+
+.lines {
+  display: block;
+  width: 100%;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  color: var(--pen);
+  font-size: 21px;
+  line-height: 34px;
+  padding: 0 0 0 2px;
+  margin-top: 4px;
+  min-height: 68px;
+  background: repeating-linear-gradient(to bottom, transparent 0 33px, var(--rule) 33px 34px);
+  background-attachment: local;
+  caret-color: #e28b3d;
+}
+.lines::placeholder {
+  color: #a9aec0;
+}
+.lines::selection {
+  background: #ffe08a;
+}
+
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  color: #8b91a1;
+  font: 13px var(--font-geist-sans), system-ui, sans-serif;
+}
+.warn {
+  color: #c2410c;
+}
+
+.adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px dashed #d9d2c2;
+}
+.adds button {
+  font: 500 14px var(--font-geist-sans), system-ui, sans-serif;
+  background: none;
+  color: #3b4256;
+  border: 1px dashed #b9bfcc;
+  border-radius: 99px;
+  padding: 7px 14px;
+  cursor: pointer;
+  min-height: 38px;
+}
+.adds button:hover {
+  border-color: var(--pen);
+}
+.dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--c);
+  margin-right: 6px;
+}
+
+@media (max-width: 600px) {
+  .page {
+    padding-left: 58px;
+    background-image: linear-gradient(90deg, transparent 46px, var(--margin) 46px, var(--margin) 48px, transparent 48px);
+  }
+  .holes {
+    width: 34px;
+    background-position: -6px 0;
+  }
+  .focus::before {
+    left: -34px;
+  }
+  .lines {
+    font-size: 19px;
+  }
+}
