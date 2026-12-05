@@ -47,19 +47,6 @@ const STARTER: Draft = {
   language: "pt-BR",
 };
 
-const SPARKS = [
-  "Escreva uma frase de 4 palavras que dê pra cantar com as mãos pra cima.",
-  "Qual é a missão que você cumpre todo dia sem ninguém ver?",
-  "Repita uma palavra 4 vezes. Repetição vira refrão.",
-  "Faça uma voz responder à outra, como pergunta e resposta.",
-  "Descreva um lugar onde você foi feliz em 3 palavras.",
-  "Escreva o que você diria pra alguém que esqueceu de sorrir.",
-  "Um verso só com verbos.",
-  "O que a pessoa precisa ouvir logo antes do refrão explodir?",
-  "Troque uma palavra do refrão por um som: oh, hey, yeah.",
-  "Escreva o refrão em outra língua e veja se ele fica mais forte.",
-];
-
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 export function NotebookWorkspace() {
@@ -76,7 +63,6 @@ export function NotebookWorkspace() {
   const [loading, setLoading] = useState(false);
   const [credits, setCredits] = useState<{ creditBalance: number; unlimited: boolean; songQuota: number } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [spark, setSpark] = useState(0);
   const [sent, setSent] = useState<string | null>(null);
 
   const { secs, style, bpm, bpmInStyle, language } = draft;
@@ -195,7 +181,7 @@ export function NotebookWorkspace() {
     <div className="w-full max-w-7xl flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="text-sm text-zinc-400 max-w-xl">
-          Escreva por seção, como num caderno. A onda é o mapa da música: aperte play e escreva no ritmo.
+          Escreva a letra por seção.
         </p>
         <div className="flex gap-6">
           <Stat value={fmt(arrangementSec)} label="arranjo" />
@@ -207,7 +193,6 @@ export function NotebookWorkspace() {
       <Waveform
         secs={secs}
         labels={labels}
-        bpm={bpm}
         focus={focus}
         onFocus={(i) => {
           setFocus(i);
@@ -219,7 +204,6 @@ export function NotebookWorkspace() {
         {/* notebook */}
         <div className={`${css.page} ${hand.className}`}>
           <div className={css.holes} aria-hidden="true" />
-          <p className={css.hint}>Frases curtas, que dê pra cantar junto.</p>
           {secs.map((s, i) => (
             <SectionBlock
               key={s.id}
@@ -312,14 +296,6 @@ export function NotebookWorkspace() {
             <p className="text-xs text-zinc-500">
               {style.length} {style.length === 1 ? "tag" : "tags"} · {stylePrompt.length} caracteres
             </p>
-          </section>
-
-          <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4 flex flex-col gap-3">
-            <h2 className="font-semibold">Faísca</h2>
-            <p className={`${hand.className} text-xl leading-snug text-orange-100 min-h-[3em]`}>{SPARKS[spark % SPARKS.length]}</p>
-            <button type="button" onClick={() => setSpark((n) => n + 1)} className="self-start rounded-lg border border-zinc-700 px-3 py-2 text-sm hover:border-[#E28B3D]">
-              Outra ideia
-            </button>
           </section>
 
           <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4 flex flex-col gap-3 text-sm">
@@ -447,7 +423,6 @@ function SectionBlock({
   }, [sec.text]);
 
   const lines = sec.text.split("\n").filter((x) => x.trim());
-  const long = lines.some((x) => x.trim().split(/\s+/).length > 8);
   const types = SECTION_TYPES[sec.type] ? Object.keys(SECTION_TYPES) : [sec.type, ...Object.keys(SECTION_TYPES)];
   const voices = VOICES.includes(sec.voice) ? VOICES : [...VOICES, sec.voice];
 
@@ -506,37 +481,26 @@ function SectionBlock({
         </span>
         <span>
           {lines.length} {lines.length === 1 ? "verso" : "versos"}
-          {long && <span className={css.warn}> · verso longo, encurte pro canto</span>}
         </span>
       </div>
     </div>
   );
 }
 
-/* Arrangement waveform + a kick/bass groove at the song BPM to write against. */
+/* Arrangement map: one bar per beat, coloured by section; click a section to jump to it. */
 function Waveform({
   secs,
   labels,
-  bpm,
   focus,
   onFocus,
 }: {
   secs: Section[];
   labels: string[];
-  bpm: number;
   focus: number;
   onFocus: (i: number) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(800);
-  const [playing, setPlaying] = useState(false);
-  const [pos, setPos] = useState(-1);
-  const [now, setNow] = useState<string | null>(null);
-  const live = useRef({ secs, bpm });
-  const audio = useRef<{ ac: AudioContext; timer: number; step: number; next: number } | null>(null);
-  useEffect(() => {
-    live.current = { secs, bpm };
-  }, [secs, bpm]);
 
   useEffect(() => {
     const el = box.current;
@@ -546,83 +510,7 @@ function Waveform({
     return () => ro.disconnect();
   }, []);
 
-  const stop = useCallback(() => {
-    if (audio.current) clearInterval(audio.current.timer);
-    if (audio.current) audio.current.timer = 0;
-    setPlaying(false);
-    setPos(-1);
-    setNow(null);
-  }, []);
-  useEffect(() => stop, [stop]);
-
-  function play() {
-    if (playing) return stop();
-    let ac = audio.current?.ac;
-    try {
-      ac ??= new AudioContext();
-      ac.resume();
-    } catch {
-      setNow("Seu navegador não liberou o áudio aqui.");
-      return;
-    }
-    const startBar = secs.slice(0, focus).reduce((a, s) => a + s.bars, 0);
-    const st = { ac, timer: 0, step: startBar * 16, next: ac.currentTime + 0.05 };
-    audio.current = st;
-    const kick = (t: number) => {
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.frequency.setValueAtTime(150, t);
-      o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
-      g.gain.setValueAtTime(0.9, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
-      o.connect(g).connect(ac.destination);
-      o.start(t);
-      o.stop(t + 0.33);
-    };
-    const bass = (t: number) => {
-      const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
-      o.type = "sawtooth";
-      o.frequency.value = 41.2;
-      f.type = "lowpass";
-      f.Q.value = 4;
-      f.frequency.setValueAtTime(520, t);
-      f.frequency.exponentialRampToValueAtTime(160, t + 0.09);
-      g.gain.setValueAtTime(0.3, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
-      o.connect(f).connect(g).connect(ac.destination);
-      o.start(t);
-      o.stop(t + 0.11);
-    };
-    st.timer = window.setInterval(() => {
-      const { secs: ss, bpm: b } = live.current;
-      const s16 = 60 / b / 4;
-      const total = ss.reduce((a, s) => a + s.bars, 0) * 16;
-      while (st.next < ac.currentTime + 0.1) {
-        if (st.step >= total) st.step = 0;
-        const bar = Math.floor(st.step / 16);
-        let acc = 0, i = ss.length - 1;
-        for (let k = 0; k < ss.length; k++) {
-          acc += ss[k].bars;
-          if (bar < acc) { i = k; break; }
-        }
-        const kind = kindOf(ss[i].type), q = st.step % 4;
-        if (q === 0 && kind.kick) kick(st.next);
-        if (q && kind.bass) bass(st.next);
-        if (st.step % 16 === 0) {
-          const p = st.step / total, text = `Tocando ${sectionLabels(ss)[i]} · compasso ${bar + 1}`;
-          setTimeout(() => {
-            if (!audio.current?.timer) return;
-            setPos(p);
-            setNow(text);
-          }, Math.max(0, (st.next - ac.currentTime) * 1000));
-        }
-        st.step++;
-        st.next += s16;
-      }
-    }, 25);
-    setPlaying(true);
-  }
-
-  const H = 200, top = 40, base = H - 6, amp = base - top;
+  const H = 160, top = 30, base = H - 6, amp = base - top;
   const total = secs.reduce((a, s) => a + s.bars, 0) || 1;
   const bw = W / (total * 4);
   const starts = secs.map((_, i) => secs.slice(0, i).reduce((a, s) => a + s.bars * 4 * bw, 0));
@@ -634,8 +522,8 @@ function Waveform({
 
   return (
     <section className="rounded-2xl border border-zinc-800 bg-black/40 p-4">
-      <div ref={box} className="relative h-[200px] cursor-pointer">
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Arranjo da música" className="absolute inset-0">
+      <div ref={box} className="relative h-[160px] cursor-pointer">
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Mapa das partes da música" className="absolute inset-0">
           {secs.map((s, i) => {
             const kind = kindOf(s.type), w = s.bars * 4 * bw, x0 = starts[i];
             const bars = [];
@@ -657,23 +545,7 @@ function Waveform({
               </g>
             );
           })}
-          {pos >= 0 && (
-            <g pointerEvents="none">
-              <line x1={pos * W} x2={pos * W} y1={26} y2={H} stroke="#E28B3D" strokeWidth={2} />
-              <image href="/branding/jake-logo.svg" x={pos * W - 14} y={0} width={28} height={28} />
-            </g>
-          )}
         </svg>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={play}
-          className={`rounded-full px-5 py-2.5 text-sm font-semibold ${playing ? "bg-zinc-100 text-black" : "bg-[#E28B3D] text-black hover:brightness-110"}`}
-        >
-          {playing ? "■ Parar" : "▶ Tocar groove"}
-        </button>
-        <span className="text-sm text-zinc-400">{now ?? `Kick + baixo a ${bpm} BPM, a partir da seção selecionada. Toque numa seção da onda pra ir até ela.`}</span>
       </div>
     </section>
   );
