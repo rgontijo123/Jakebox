@@ -58,3 +58,19 @@ export async function cleanupTempPublicUrl(objectKey: string): Promise<void> {
     console.error("publicHost: cleanup failed for", objectKey, err);
   }
 }
+
+/** Where a voice persona's source recording lives for as long as the persona
+ * does: MusicAPI re-fetches it on every generation with that voice ("The
+ * source audio for this Persona is no longer available" once it's gone). */
+export function voiceSourceKey(voicePersonaId: string): string {
+  return `jakebox-voices/${voicePersonaId}.mp3`;
+}
+
+/** Uploads under a fixed key and returns its public URL (kept until deleted). */
+export async function publishPublicFile(buffer: Buffer, objectKey: string, contentType: string): Promise<string> {
+  if (!R2_BUCKET || !R2_PUBLIC_BASE_URL) {
+    throw new PublicHostUnavailableError("R2 bucket/public base URL is not configured (R2_BUCKET/R2_PUBLIC_BASE_URL)");
+  }
+  await client().send(new PutObjectCommand({ Bucket: R2_BUCKET, Key: objectKey, Body: buffer, ContentType: contentType }));
+  return `${R2_PUBLIC_BASE_URL.replace(/\/$/, "")}/${objectKey}`;
+}

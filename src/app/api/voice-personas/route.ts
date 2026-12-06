@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { transcodeToMp3 } from "@/lib/audio";
-import { publishTempPublicUrl, cleanupTempPublicUrl, PublicHostUnavailableError } from "@/lib/publicHost";
+import { publishPublicFile, cleanupTempPublicUrl, voiceSourceKey, PublicHostUnavailableError } from "@/lib/publicHost";
 import { createVoicePersona, MusicApiError } from "@/lib/musicapi";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20MB -- generous for a <=60s recording
@@ -74,14 +74,15 @@ export async function POST(req: Request) {
 }
 
 async function finishVoicePersona(voicePersonaId: string, mp3Buffer: Buffer) {
-  let objectKey: string | undefined;
+  const objectKey = voiceSourceKey(voicePersonaId);
+  let uploaded = false;
   try {
     // MusicAPI's create-voice needs a >10s, single-speaker MP3/WAV at a
-    // PUBLIC url -- it fetches the audio itself, it doesn't take a direct
-    // upload. Host it temporarily on the same R2 bucket the Musicas
-    // project already uses for this exact problem (see publicHost.ts).
-    const { publicUrl, objectKey: key } = await publishTempPublicUrl(mp3Buffer, `${voicePersonaId}.mp3`, "audio/mpeg");
-    objectKey = key;
+    // PUBLIC url, and it fetches that same URL again on every generation
+    // with the voice -- so the recording stays on R2 for as long as the
+    // persona exists (removed in voice-personas/[id] DELETE).
+    const publicUrl = await publishPublicFile(mp3Buffer, objectKey, "audio/mpeg");
+    uploaded = true;
 
     const { personaId } = await createVoicePersona(publicUrl);
 
@@ -99,7 +100,6 @@ async function finishVoicePersona(voicePersonaId: string, mp3Buffer: Buffer) {
           ? `Voice creation failed: ${err.message}`
           : "Voice creation failed";
     await db.voicePersona.update({ where: { id: voicePersonaId }, data: { status: "failed", errorMessage: message } });
-  } finally {
-    if (objectKey) await cleanupTempPublicUrl(objectKey);
+    if (uploaded) await cleanupTempPublicUrl(objectKey);
   }
 }

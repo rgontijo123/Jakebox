@@ -9,6 +9,7 @@ import { VoiceRecorderModal } from "@/components/VoiceRecorderModal";
 import { GenrePicker } from "@/components/GenrePicker";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { translateApiError } from "@/lib/i18n/apiErrors";
+import { VOICE_EXPIRED } from "@/lib/voiceErrors";
 
 // Keep in sync with src/lib/credits.ts's creditsForDuration -- can't import
 // it directly, that module pulls in the server-only Prisma client.
@@ -63,7 +64,9 @@ export function GenerationForm({
   const [credits, setCredits] = useState<{ creditBalance: number; unlimited: boolean; songQuota: number } | null>(null);
   const usingSpecialMode = Boolean(referenceSongId || voicePersonaId);
   // the most recent voice, if its cloning failed -- surfaced so it doesn't just vanish
-  const failedVoice = voices[0]?.status === "failed" ? voices[0] : null;
+  const failedVoice = voices[0]?.status === "failed" && voices[0].errorMessage !== VOICE_EXPIRED ? voices[0] : null;
+  // voices whose recording was lost: they can't be picked, so say why
+  const expiredVoices = voices.filter((v) => v.status === "failed" && v.errorMessage === VOICE_EXPIRED);
   const hasPendingVoice = voices.some((v) => v.status === "pending");
 
   // A new voice clones in the background for 1-3 minutes -- keep checking
@@ -321,6 +324,11 @@ export function GenerationForm({
         <p className={`text-xs text-zinc-500 ${voices.some((v) => v.status === "pending") ? "" : "hidden"}`}>
           {t("voice_preparing_note")}
         </p>
+        {expiredVoices.map((v) => (
+          <p key={v.id} className="text-xs text-amber-400">
+            {t("voice_expired_note", { name: v.name })}
+          </p>
+        ))}
         {failedVoice && (
           <p className="text-xs text-red-400">
             {t("voice_failed_note", { name: failedVoice.name, reason: failedVoice.errorMessage ?? "" })}

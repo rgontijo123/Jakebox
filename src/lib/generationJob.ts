@@ -15,6 +15,7 @@ import {
   readSongAudio,
 } from "@/lib/storage";
 import { deriveFallbackTitle } from "@/lib/lyrics";
+import { VOICE_EXPIRED, VOICE_FAILED } from "@/lib/voiceErrors";
 import { generateCoverArt } from "@/lib/coverArt";
 import { publishTempPublicUrl, cleanupTempPublicUrl } from "@/lib/publicHost";
 
@@ -139,7 +140,21 @@ export async function runGenerationJob(
         provider: "musicapi",
       };
     } else if (params.personaId) {
-      result = await generateWithPersona(withTask, params.personaId);
+      try {
+        result = await generateWithPersona(withTask, params.personaId);
+      } catch (err) {
+        // Voices made before their recording was kept on R2 can't be used
+        // any more: flag them so the voice picker asks for a new recording.
+        console.error("Generation with voice persona failed", params.personaId, err);
+        if (err instanceof Error && /no longer available/i.test(err.message)) {
+          await db.voicePersona.updateMany({
+            where: { personaId: params.personaId },
+            data: { status: "failed", errorMessage: VOICE_EXPIRED },
+          });
+          throw new MusicGenerationError(VOICE_EXPIRED, 400);
+        }
+        throw new MusicGenerationError(VOICE_FAILED, err instanceof MusicGenerationError ? err.status : 502);
+      }
     } else if (params.referenceSong) {
       const refAudio = await readSongAudio(params.referenceSong.audioUrl);
       const refContentType = params.referenceSong.format === "wav" ? "audio/wav" : "audio/mpeg";

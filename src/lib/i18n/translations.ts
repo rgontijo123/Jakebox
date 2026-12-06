@@ -505,6 +505,14 @@ export const DICTIONARY = {
     en: "the music service couldn't create this track",
     pt: "o serviço de música não conseguiu criar esta faixa",
   },
+  err_failure_voice_expired: {
+    en: "the recording of your voice expired. Record your voice again (\"+ Record a new voice\") and try once more. Your credits were refunded.",
+    pt: "a gravação da sua voz expirou. Grave sua voz de novo (\"+ Gravar uma nova voz\") e tente outra vez. Seus créditos foram devolvidos.",
+  },
+  err_failure_voice: {
+    en: "it couldn't be made with your voice. Try again with the default voice, or record your voice again. Your credits were refunded.",
+    pt: "não foi possível usar a sua voz. Tente de novo com a voz padrão ou grave sua voz outra vez. Seus créditos foram devolvidos.",
+  },
   err_insufficient_credits_app: {
     en: "You've used your free songs.",
     pt: "Suas músicas grátis acabaram.",
@@ -1100,6 +1108,10 @@ export const DICTIONARY = {
   voice_preparing_note: {
     en: "Your new voice is being prepared — this takes 1 to 3 minutes. It will show up here when ready.",
     pt: "Sua nova voz está sendo preparada — leva de 1 a 3 minutos. Ela aparece aqui quando ficar pronta.",
+  },
+  voice_expired_note: {
+    en: "The voice \"{name}\" needs to be recorded again: its original recording expired.",
+    pt: "A voz \"{name}\" precisa ser gravada de novo: a gravação original expirou.",
   },
   voice_failed_note: {
     en: "Couldn't create the voice \"{name}\": {reason}",

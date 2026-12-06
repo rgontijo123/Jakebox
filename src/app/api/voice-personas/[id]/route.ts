@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
+import { cleanupTempPublicUrl, voiceSourceKey } from "@/lib/publicHost";
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth();
@@ -15,5 +16,6 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   }
 
   await db.voicePersona.delete({ where: { id } });
+  await cleanupTempPublicUrl(voiceSourceKey(id));
   return NextResponse.json({ ok: true });
 }
