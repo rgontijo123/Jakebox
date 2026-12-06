@@ -35,7 +35,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ batchId
               title: song.title,
               durationSeconds: song.durationSeconds,
               wordTimestamps: song.wordTimestamps,
-              hasVideo: !!song.videoUrl,
+              hasVideo: true, // the owner can always get one: rendered on demand
             }
           : null,
       };

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { RadioPlayer } from "@/components/RadioPlayer";
+import { VideoDownloadButton } from "@/components/VideoDownloadButton";
 import { usePlayer } from "@/contexts/PlayerContext";
 import type { WordTimestamp } from "@/lib/lyrics";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
@@ -75,7 +76,6 @@ export function WorkspaceList({
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [generatingVideoId, setGeneratingVideoId] = useState<string | null>(null);
   const [regeneratingCoverId, setRegeneratingCoverId] = useState<string | null>(null);
   // Cache-busts the thumbnail <img> after a manual regenerate -- the URL is
   // otherwise identical, so the browser would keep showing the old cached
@@ -171,16 +171,6 @@ export function WorkspaceList({
     if (res.ok) await load();
   }
 
-  async function handleMakeVideo(songId: string, e: React.MouseEvent) {
-    e.stopPropagation();
-    setGeneratingVideoId(songId);
-    try {
-      const res = await fetch(`/api/songs/${songId}/video`, { method: "POST" });
-      if (res.ok) await load();
-    } finally {
-      setGeneratingVideoId(null);
-    }
-  }
 
   if (!rows) {
     return <p className="text-sm text-zinc-500">{t("list_loading")}</p>;
@@ -355,31 +345,14 @@ export function WorkspaceList({
                     >
                       ©
                     </a>
-                    {row.song.hasVideo ? (
-                      <a
-                        href={`/api/songs/${row.song.id}/video?download=1`}
-                        onClick={(e) => e.stopPropagation()}
-                        title={t("list_download_video")}
-                        aria-label={t("list_download_video")}
-                        className="w-7 h-7 flex items-center justify-center rounded-full text-amber-400/80 hover:text-amber-300 hover:bg-zinc-800 text-base leading-none"
-                      >
-                        🎬
-                      </a>
-                    ) : (
-                      <button
-                        onClick={(e) => handleMakeVideo(row.song!.id, e)}
-                        disabled={generatingVideoId === row.song.id}
-                        title={generatingVideoId === row.song.id ? t("list_make_video_busy") : t("list_make_video")}
-                        aria-label={generatingVideoId === row.song.id ? t("list_make_video_busy") : t("list_make_video")}
-                        className="w-7 h-7 flex items-center justify-center rounded-full text-amber-400/80 hover:text-amber-300 hover:bg-zinc-800 text-base leading-none disabled:opacity-50"
-                      >
-                        {generatingVideoId === row.song.id ? (
-                          <span className="inline-block h-3 w-3 rounded-full border-2 border-zinc-700 border-t-[#F5B900] animate-spin" />
-                        ) : (
-                          "🎬"
-                        )}
-                      </button>
-                    )}
+                    <VideoDownloadButton
+                      songId={row.song.id}
+                      title={t("list_download_video")}
+                      className="w-7 h-7 flex items-center justify-center rounded-full text-amber-400/80 hover:text-amber-300 hover:bg-zinc-800 text-base leading-none disabled:opacity-50"
+                      busyChildren={<span className="inline-block h-3 w-3 rounded-full border-2 border-zinc-700 border-t-[#F5B900] animate-spin" />}
+                    >
+                      🎬
+                    </VideoDownloadButton>
                     <button
                       onClick={(e) => handleTogglePublic(row.song!.id, !row.song!.isPublic, e)}
                       title={row.song.isPublic ? t("list_public_remove") : t("list_public_add")}

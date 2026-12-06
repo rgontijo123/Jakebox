@@ -124,6 +124,21 @@ async function pollUntilDone(taskId: string, headers: Record<string, string>): P
   throw new MusicApiError("MusicAPI generation timed out", 504);
 }
 
+/** The audio URL is sometimes reported before its file is on the CDN (seen
+ * in production as a 404 right after "done"), so a missing file is retried
+ * for a while before the already-paid-for song is given up on. */
+async function downloadAudio(url: string): Promise<Buffer> {
+  let status = 0;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 5000 * attempt));
+    const res = await fetchWithTimeout(url, {}, 60_000).catch(() => null);
+    if (res?.ok) return Buffer.from(await res.arrayBuffer());
+    status = res?.status ?? 0;
+    if (res && ![403, 404, 408, 425, 429].includes(status) && status < 500) break;
+  }
+  throw new MusicApiError(`Failed to download generated audio (${status})`, status || 502);
+}
+
 /** Waits for a Sonic task and downloads the first finished take. Shared by
  * the normal flow and by resumeMusicApiTask after a server restart. */
 async function finishSonicTask(
@@ -135,9 +150,7 @@ async function finishSonicTask(
   const audioUrl = song.audio_url;
   if (!audioUrl) throw new MusicApiError("MusicAPI response didn't include an audio URL", 502);
 
-  const audioRes = await fetchWithTimeout(audioUrl, {}, 60_000);
-  if (!audioRes.ok) throw new MusicApiError(`Failed to download generated audio (${audioRes.status})`, audioRes.status);
-  const downloaded = Buffer.from(await audioRes.arrayBuffer());
+  const downloaded = await downloadAudio(audioUrl);
   const sourceFormat = audioUrl.endsWith(".wav") ? "wav" : audioUrl.endsWith(".ogg") ? "ogg" : "mp3";
   const audio = sourceFormat === "mp3" ? downloaded : await transcodeToMp3(downloaded);
 
@@ -219,9 +232,7 @@ export async function generateRawSonic(params: { title: string; tags: string; pr
   if (!taskId) throw new MusicApiError("MusicAPI response didn't include a task_id", 502);
   const song = await pollUntilDone(taskId, headers);
   if (!song.audio_url) throw new MusicApiError("MusicAPI response didn't include an audio URL", 502);
-  const audioRes = await fetchWithTimeout(song.audio_url, {}, 60_000);
-  if (!audioRes.ok) throw new MusicApiError(`Failed to download generated audio (${audioRes.status})`, audioRes.status);
-  const downloaded = Buffer.from(await audioRes.arrayBuffer());
+  const downloaded = await downloadAudio(song.audio_url);
   return song.audio_url.endsWith(".mp3") ? downloaded : transcodeToMp3(downloaded);
 }
 

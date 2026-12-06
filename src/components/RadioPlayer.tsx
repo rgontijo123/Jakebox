@@ -1,6 +1,7 @@
 "use client";
 
 import { alignLyrics, activeWordIndex, type WordTimestamp } from "@/lib/lyrics";
+import { VideoDownloadButton } from "@/components/VideoDownloadButton";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 
@@ -50,12 +51,13 @@ export function RadioPlayer({
       </button>
 
       {hasVideo && (
-        <a
-          href={`/api/songs/${songId}/video?download=1`}
-          className="self-start text-xs text-zinc-500 hover:text-zinc-100 underline -mt-2"
-        >
-          {t("player_download_video")}
-        </a>
+      <VideoDownloadButton
+        songId={songId}
+        className="self-start text-xs text-zinc-500 hover:text-zinc-100 underline -mt-2 disabled:opacity-60"
+        busyChildren="…"
+      >
+        {t("player_download_video")}
+      </VideoDownloadButton>
       )}
 
       {lines.length > 0 && (

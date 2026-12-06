@@ -525,6 +525,10 @@ export const DICTIONARY = {
     en: "This request was rejected by our content policy.",
     pt: "Este pedido foi recusado pela nossa política de conteúdo.",
   },
+  err_storage_full: {
+    en: "Our song storage is full right now. Nothing was charged, please try again later.",
+    pt: "O armazenamento de músicas está cheio no momento. Nada foi cobrado, tente de novo mais tarde.",
+  },
 
   // Song list / create sidebar
   list_loading: {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { hasRoomForGeneration } from "@/lib/diskSpace";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -69,7 +70,7 @@ export async function GET(req: Request) {
               title: song.title,
               durationSeconds: song.durationSeconds,
               wordTimestamps: song.wordTimestamps,
-              hasVideo: !!song.videoUrl,
+              hasVideo: true, // the owner can always get one: rendered on demand
               hasThumbnail: !!song.thumbnailUrl,
               onRadio: !!song.radioAt,
               isPublic: song.isPublic,
@@ -147,6 +148,12 @@ export async function POST(req: Request) {
     if (recentCount + versions > DAILY_GENERATION_LIMIT) {
       return NextResponse.json({ error: "Daily generation limit reached, try again tomorrow" }, { status: 429 });
     }
+  }
+
+  // Refuse before anything is charged or sent to a provider: with a full
+  // disk the song would be generated (and paid for) but couldn't be saved.
+  if (!(await hasRoomForGeneration())) {
+    return NextResponse.json({ error: "Song storage is full, please try again later" }, { status: 503 });
   }
 
   const moderation = await moderateGenerationRequest({ stylePrompt, lyricsText });

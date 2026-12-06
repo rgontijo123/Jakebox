@@ -1,6 +1,7 @@
 "use client";
 
 import { usePlayer } from "@/contexts/PlayerContext";
+import { VideoDownloadButton } from "@/components/VideoDownloadButton";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 
 function formatTime(seconds: number): string {
@@ -60,12 +61,13 @@ export function PlayerBar() {
       </a>
 
       {current.hasVideo && (
-        <a
-          href={`/api/songs/${current.songId}/video?download=1`}
-          className="shrink-0 text-xs text-zinc-500 hover:text-zinc-100 underline"
-        >
-          {t("player_video")}
-        </a>
+      <VideoDownloadButton
+        songId={current.songId}
+        className="shrink-0 text-xs text-zinc-500 hover:text-zinc-100 underline disabled:opacity-60"
+        busyChildren="…"
+      >
+        {t("player_video")}
+      </VideoDownloadButton>
       )}
     </div>
   );

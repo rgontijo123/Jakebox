@@ -1,5 +1,5 @@
 /** The background part of a song generation: provider call, storage, cover
- * art, video. Runs inside the web process, so it also has to survive that
+ * art. Runs inside the web process, so it also has to survive that
  * process restarting (every deploy) -- see recoverInterruptedGenerations. */
 
 import { db } from "@/lib/db";
@@ -10,14 +10,11 @@ import { getAudioDurationSeconds } from "@/lib/audio";
 import {
   saveSongAudio,
   newStorageKey,
-  saveSongVideo,
-  newVideoStorageKey,
   saveSongThumbnail,
   newThumbnailStorageKey,
   readSongAudio,
 } from "@/lib/storage";
 import { deriveFallbackTitle } from "@/lib/lyrics";
-import { generateSongVideo } from "@/lib/video";
 import { generateCoverArt } from "@/lib/coverArt";
 import { publishTempPublicUrl, cleanupTempPublicUrl } from "@/lib/publicHost";
 
@@ -183,8 +180,7 @@ export async function runGenerationJob(
 
     // Best-effort: an AI-generated cover matching the song's style, never a
     // reason to fail the generation itself (no GEMINI_API_KEY, quota, etc).
-    // Takes priority over the waveform-video still-frame fallback below.
-    let coverThumbnailKey: string | null = null;
+    // Without one the song has no cover until its video is first rendered.
     try {
       const cover = await generateCoverArt({
         title,
@@ -192,44 +188,15 @@ export async function runGenerationJob(
         providerCoverUrl: result.coverImageUrl,
       });
       if (cover) {
-        coverThumbnailKey = newThumbnailStorageKey(generationId);
-        await saveSongThumbnail(coverThumbnailKey, cover);
-        await db.song.update({ where: { id: song.id }, data: { thumbnailUrl: coverThumbnailKey } });
+        const coverKey = newThumbnailStorageKey(generationId);
+        await saveSongThumbnail(coverKey, cover);
+        await db.song.update({ where: { id: song.id }, data: { thumbnailUrl: coverKey } });
       }
     } catch (err) {
       console.error("Cover art generation failed (song itself still succeeded)", err);
     }
-    // Best-effort: an automatic vertical video (waveform + title/style,
-    // see src/lib/video.ts) is a nice-to-have on top of the song, never a
-    // reason to fail the generation itself if ffmpeg has a bad day.
-    try {
-      const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
-      const { video, thumbnail } = await generateSongVideo({
-        audio: result.audio,
-        title,
-        styleSummary: params.stylePrompt,
-        authorName: user.displayName ?? user.email,
-        language: params.language,
-        lyricsText: params.lyricsText,
-        wordTimestamps: result.wordTimestamps,
-      });
-      const videoKey = newVideoStorageKey(generationId);
-      await saveSongVideo(videoKey, video);
-      // Only fall back to the waveform-frame thumbnail when the AI cover
-      // above didn't produce one -- the cover art always wins.
-      if (coverThumbnailKey) {
-        await db.song.update({ where: { id: song.id }, data: { videoUrl: videoKey } });
-      } else {
-        const fallbackThumbnailKey = newThumbnailStorageKey(generationId);
-        await saveSongThumbnail(fallbackThumbnailKey, thumbnail);
-        await db.song.update({
-          where: { id: song.id },
-          data: { videoUrl: videoKey, thumbnailUrl: fallbackThumbnailKey },
-        });
-      }
-    } catch (err) {
-      console.error("Video generation failed (song itself still succeeded)", err);
-    }
+    // No automatic video: it doubled the disk used per song. Videos are
+    // rendered on demand when someone downloads one (api/songs/[id]/video).
 
     await db.generation.update({
       where: { id: generationId },

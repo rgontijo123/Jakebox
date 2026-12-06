@@ -258,6 +258,31 @@ export function heardFromLabel(v: string | null | undefined) {
 }
 export const feedbackLabels = { created: CREATED_PT, ease: EASE_PT };
 
+/** Warns the owner that the song storage disk is filling up. */
+export async function sendStorageAlertEmail(usedRatio: number, freeBytes: number) {
+  if (!resend) {
+    console.warn("RESEND_API_KEY not set -- storage alert not emailed", { usedRatio, freeBytes });
+    return false;
+  }
+  const pct = Math.round(usedRatio * 100);
+  const freeMb = Math.round(freeBytes / 1024 / 1024);
+  const { error } = await resend.emails.send({
+    from: FROM,
+    to: CONTACT_TO,
+    subject: `Jakebox: disco de músicas ${pct}% cheio`,
+    html: `
+      <p>O disco onde o Jakebox guarda as músicas está <b>${pct}% cheio</b> (${freeMb} MB livres).</p>
+      <p>Quando acabar o espaço, novas gerações são recusadas antes de chegar ao serviço de música.
+      Hora de liberar espaço ou aumentar o disco no Render.</p>
+    `,
+  });
+  if (error) {
+    console.error("storage alert email failed", error);
+    return false;
+  }
+  return true;
+}
+
 /** A submitted /feedback form, to the owner's inbox (reply goes to the user). */
 export async function sendFeedbackToOwner(f: FeedbackAnswer) {
   if (!resend) {

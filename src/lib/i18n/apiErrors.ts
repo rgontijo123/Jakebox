@@ -23,6 +23,7 @@ const EXACT: Record<string, DictionaryKey> = {
   "Insufficient credits": "err_insufficient_credits",
   "Daily generation limit reached, try again tomorrow": "err_daily_limit",
   "This request was rejected by our content policy.": "err_content_policy",
+  "Song storage is full, please try again later": "err_storage_full",
   // audio upload
   "Audio file is required": "upload_err_file",
   "Title is required": "upload_err_title",
