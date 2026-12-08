@@ -5,6 +5,7 @@
 import { db } from "@/lib/db";
 import { refundForGeneration } from "@/lib/credits";
 import { generateMusic, MusicGenerationError } from "@/lib/musicProvider";
+import type { GenerateMusicResult } from "@/lib/musicProviderTypes";
 import { generateWithReference, generateWithPersona, resumeMusicApiTask } from "@/lib/musicapi";
 import { getAudioDurationSeconds } from "@/lib/audio";
 import {
@@ -28,7 +29,13 @@ export type GenerationJobParams = {
   language: string;
   referenceSong: { id: string; audioUrl: string; format: string } | null;
   personaId: string | null;
+  /** Versions still to be made in this submission, this one included: a
+   * provider call that yields more takes hands the rest to the next ones. */
+  takes?: number;
 };
+
+/** A finished take left over from a previous version's provider call. */
+export type SpareTake = GenerateMusicResult & { provider: string };
 
 const HEARTBEAT_MS = 30_000;
 /** A job whose heartbeat is older than this has no live process behind it. */
@@ -120,14 +127,18 @@ export async function recoverInterruptedGenerations(): Promise<void> {
   }
 }
 
+/** Runs one version. Returns a spare take from the same provider call (for
+ * the next version of the submission), or null. With `spare`, that take is
+ * used instead of calling a provider at all. */
 export async function runGenerationJob(
   generationId: string,
   userId: string,
   params: GenerationJobParams,
   resumeTaskId?: string | null,
-) {
+  spare?: SpareTake | null,
+): Promise<SpareTake | null> {
   try {
-    let result;
+    let result: GenerateMusicResult & { provider?: string };
     // Remember the provider's task as soon as it exists, so a restart can
     // pick the job up instead of losing it (generationRecovery below).
     const withTask = {
@@ -136,7 +147,9 @@ export async function runGenerationJob(
         await db.generation.update({ where: { id: generationId }, data: { jobProvider: provider, jobTaskId: taskId } });
       },
     };
-    if (resumeTaskId) {
+    if (spare) {
+      result = spare;
+    } else if (resumeTaskId) {
       result = {
         ...(await resumeMusicApiTask(resumeTaskId, deriveFallbackTitle(params.lyricsText, params.stylePrompt))),
         provider: "musicapi",
@@ -234,6 +247,8 @@ export async function runGenerationJob(
       },
     });
     await notifyGenerationSettled(generationId);
+    const extra = result.extraTakes?.[0];
+    return extra && result.provider ? { ...extra, provider: result.provider, extraTakes: result.extraTakes?.slice(1) } : null;
   } catch (err) {
     // Same lesson as voice-personas' fix: swallowing the raw error here
     // (previously only ever surfacing err.message for a MusicGenerationError,
@@ -257,5 +272,6 @@ export async function runGenerationJob(
       data: { status: "failed", errorMessage: message },
     });
     await notifyGenerationSettled(generationId);
+    return null;
   }
 }

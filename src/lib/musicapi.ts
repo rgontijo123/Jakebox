@@ -96,7 +96,18 @@ function apiFailure(body: SonicTask | null, fallback: string, status: number) {
 const TERMINAL_FAILURE = /fail|error|reject|cancel/i;
 
 async function pollUntilDone(taskId: string, headers: Record<string, string>): Promise<SonicSong> {
+  return (await pollTakes(taskId, headers, 1))[0];
+}
+
+/** After the first take is ready, how long to wait for the other one. */
+const EXTRA_TAKE_WAIT_MS = 120_000;
+
+/** Polls until `wanted` takes are ready (at least one; the others are given
+ * up on after EXTRA_TAKE_WAIT_MS or if they fail). */
+async function pollTakes(taskId: string, headers: Record<string, string>, wanted: number): Promise<SonicSong[]> {
   const maxAttempts = 144; // ~12 min at 5s intervals -- MusicAPI has had 5+ min queues
+  let firstReadyAt = 0;
+  let readySoFar: SonicSong[] = [];
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let res: Response;
     try {
@@ -121,17 +132,24 @@ async function pollUntilDone(taskId: string, headers: Record<string, string>): P
         throw apiFailure(data, `MusicAPI task failed (${data.type})`, 502);
       }
       const songs = data.data ?? [];
-      const failed = songs.find((s) => TERMINAL_FAILURE.test(s.state ?? ""));
-      if (failed) {
-        throw new MusicApiError(`MusicAPI generation failed (state: ${failed.state})`, 502);
+      // Generation comes back as a pair that finish independently.
+      const ready = songs.filter((s) => s.state === "succeeded" && s.audio_url);
+      const failed = songs.filter((s) => TERMINAL_FAILURE.test(s.state ?? ""));
+      if (!ready.length && failed.length && failed.length === songs.length) {
+        throw new MusicApiError(`MusicAPI generation failed (state: ${failed[0].state})`, 502);
       }
-      // Generation comes back as a pair that finish independently -- use
-      // whichever succeeds first.
-      const ready = songs.find((s) => s.state === "succeeded" && s.audio_url);
-      if (ready) return ready;
+      if (ready.length) {
+        readySoFar = ready;
+        firstReadyAt ||= Date.now();
+        const settled = ready.length + failed.length >= songs.length;
+        if (ready.length >= wanted || settled || Date.now() - firstReadyAt > EXTRA_TAKE_WAIT_MS) {
+          return ready.slice(0, Math.max(1, wanted));
+        }
+      }
     }
     await new Promise((r) => setTimeout(r, 5000));
   }
+  if (readySoFar.length) return readySoFar.slice(0, Math.max(1, wanted));
   throw new MusicApiError("MusicAPI generation timed out", 504);
 }
 
@@ -156,8 +174,20 @@ async function finishSonicTask(
   taskId: string,
   headers: Record<string, string>,
   fallbackTitle: string,
+  takes = 1,
 ): Promise<GenerateMusicResult> {
-  const song = await pollUntilDone(taskId, headers);
+  const songs = await pollTakes(taskId, headers, takes);
+  const [main, ...extra] = songs;
+  const result = await toResult(main, fallbackTitle);
+  if (extra.length) {
+    // a spare take that won't download is just dropped, never a failure
+    const extraTakes = await Promise.all(extra.map((s) => toResult(s, fallbackTitle).catch(() => null)));
+    result.extraTakes = extraTakes.filter((r): r is GenerateMusicResult => r !== null);
+  }
+  return result;
+}
+
+async function toResult(song: SonicSong, fallbackTitle: string): Promise<GenerateMusicResult> {
   const audioUrl = song.audio_url;
   if (!audioUrl) throw new MusicApiError("MusicAPI response didn't include an audio URL", 502);
 
@@ -217,7 +247,7 @@ export async function generateMusic(params: GenerateMusicParams): Promise<Genera
   }
 
   await params.onTask?.("musicapi", taskId);
-  return finishSonicTask(taskId, headers, title);
+  return finishSonicTask(taskId, headers, title, params.takes ?? 1);
 }
 
 /** Raw Sonic generation with our own tags/lyrics, bypassing buildTags()'s

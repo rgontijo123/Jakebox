@@ -5,7 +5,7 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { moderateGenerationRequest } from "@/lib/moderation";
 import { chargeForGeneration, refundForGeneration, creditsForDuration, MAX_GENERATION_SECONDS } from "@/lib/credits";
-import { runGenerationJob, startHeartbeat, type GenerationJobParams } from "@/lib/generationJob";
+import { runGenerationJob, startHeartbeat, type GenerationJobParams, type SpareTake } from "@/lib/generationJob";
 import { normalizeLyricsTags, normalizeLyricsPunctuation } from "@/lib/lyrics";
 
 const DAILY_GENERATION_LIMIT = 10;
@@ -250,10 +250,20 @@ export async function POST(req: Request) {
     // recovery sweep doesn't start them a second time.
     const stop = startHeartbeat(generationIds);
     try {
-      for (const generationId of generationIds) {
+      // One MusicAPI call yields 2 songs: the second version uses the
+      // spare take of the first instead of paying for another call.
+      let spare: SpareTake | null = null;
+      for (const [i, generationId] of generationIds.entries()) {
         try {
-          await runGenerationJob(generationId, userId, jobParams);
+          spare = await runGenerationJob(
+            generationId,
+            userId,
+            { ...jobParams, takes: generationIds.length - i },
+            null,
+            spare,
+          );
         } catch (err) {
+          spare = null;
           console.error("Background generation job crashed", err);
         }
       }

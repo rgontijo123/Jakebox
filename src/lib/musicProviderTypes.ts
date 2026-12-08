@@ -11,6 +11,10 @@ export type GenerateMusicParams = {
   /** Called as soon as a provider accepts the job, so it can be resumed
    * after a server restart (see src/lib/generationRecovery.ts). */
   onTask?: (provider: string, taskId: string) => Promise<void> | void;
+  /** How many finished songs the caller can use (versions). A provider whose
+   * one call yields several takes (MusicAPI: 2) returns the rest in
+   * extraTakes instead of being called again -- half the cost. */
+  takes?: number;
 };
 
 export type WordTimestamp = { word: string; startMs: number; endMs: number };
@@ -28,6 +32,8 @@ export type GenerateMusicResult = {
   // the individual provider modules themselves) -- recorded on the Song row
   // so generations can be compared across providers later.
   provider?: string;
+  // Other finished takes from the same provider call (see params.takes).
+  extraTakes?: GenerateMusicResult[];
 };
 
 export class MusicGenerationError extends Error {
