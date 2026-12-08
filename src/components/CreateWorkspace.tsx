@@ -32,6 +32,8 @@ export function CreateWorkspace() {
       </div>
       <div className="min-w-0 xl:sticky xl:top-6">
         <GenerationForm
+          refreshKey={refreshKey}
+          onUploaded={() => setRefreshKey((k) => k + 1)}
           onCreated={() => setRefreshKey((k) => k + 1)}
           remixSeed={remixSeed}
           styleSeed={styleSeed}

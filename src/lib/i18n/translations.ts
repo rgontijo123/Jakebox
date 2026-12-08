@@ -364,6 +364,10 @@ export const DICTIONARY = {
     en: "Reference song",
     pt: "Música de referência",
   },
+  gen_reference_upload: {
+    en: "Upload a song from your device to use as reference",
+    pt: "Enviar uma música do seu aparelho para usar como referência",
+  },
   gen_reference_hint: {
     en: "(optional — inspires the new song's style)",
     pt: "(opcional — inspira o estilo da nova música)",

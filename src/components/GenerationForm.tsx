@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { isInApp } from "@/lib/appMode";
 import { VoiceRecorderModal } from "@/components/VoiceRecorderModal";
+import { UploadModal } from "@/components/UploadModal";
 import { GenrePicker } from "@/components/GenrePicker";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { translateApiError } from "@/lib/i18n/apiErrors";
@@ -38,7 +39,12 @@ export function GenerationForm({
   onCreated,
   remixSeed,
   styleSeed,
+  refreshKey,
+  onUploaded,
 }: {
+  /** bumps when a song was added elsewhere (e.g. the sidebar's upload) */
+  refreshKey?: number;
+  onUploaded?: () => void;
   onCreated?: (batchId: string) => void;
   remixSeed?: RemixSeed | null;
   styleSeed?: StyleSeed | null;
@@ -58,7 +64,8 @@ export function GenerationForm({
 
   const [referenceSongId, setReferenceSongId] = useState("");
   const [voicePersonaId, setVoicePersonaId] = useState("");
-  const [recentSongs, setRecentSongs] = useState<{ id: string; title: string }[]>([]);
+  const [recentSongs, setRecentSongs] = useState<{ id: string; title: string; uploaded?: boolean }[]>([]);
+  const [showUpload, setShowUpload] = useState(false);
   const [voices, setVoices] = useState<{ id: string; name: string; status: string; errorMessage?: string | null }[]>([]);
   const [showRecorder, setShowRecorder] = useState(false);
   const [credits, setCredits] = useState<{ creditBalance: number; unlimited: boolean; songQuota: number } | null>(null);
@@ -84,14 +91,10 @@ export function GenerationForm({
   }
 
   async function loadRecentSongs() {
-    const res = await fetch("/api/generations?page=1");
+    const res = await fetch("/api/songs/mine");
     if (!res.ok) return;
     const data = await res.json();
-    setRecentSongs(
-      data.generations
-        .filter((g: { status: string; song: { id: string; title: string } | null }) => g.status === "completed" && g.song)
-        .map((g: { song: { id: string; title: string } }) => ({ id: g.song.id, title: g.song.title })),
-    );
+    setRecentSongs(data.songs);
   }
 
   async function loadVoices() {
@@ -115,6 +118,13 @@ export function GenerationForm({
     window.addEventListener("focus", loadCredits);
     return () => window.removeEventListener("focus", loadCredits);
   }, []);
+
+  // A song uploaded or generated elsewhere on the page shows up in the
+  // reference picker without a reload.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (refreshKey) loadRecentSongs();
+  }, [refreshKey]);
 
   // Restore on mount client-side only, to avoid an SSR/client hydration
   // mismatch (the server always renders the empty initial state).
@@ -295,11 +305,31 @@ export function GenerationForm({
             <option value="">{t("gen_none")}</option>
             {recentSongs.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title}
+                {s.uploaded ? `⬆ ${s.title}` : s.title}
               </option>
             ))}
           </select>
         </label>
+        <button
+          type="button"
+          onClick={() => setShowUpload(true)}
+          className="self-start text-xs text-cyan-300 hover:text-cyan-200"
+        >
+          ⬆ {t("gen_reference_upload")}
+        </button>
+        {showUpload && (
+          <UploadModal
+            onClose={() => setShowUpload(false)}
+            onUploaded={async (songId) => {
+              await loadRecentSongs();
+              if (songId) {
+                setReferenceSongId(songId);
+                setVoicePersonaId("");
+              }
+              onUploaded?.();
+            }}
+          />
+        )}
 
         <label className="flex flex-col gap-1 text-sm">
           {t("gen_voice")} <span className="text-zinc-500">{t("gen_voice_hint")}</span>

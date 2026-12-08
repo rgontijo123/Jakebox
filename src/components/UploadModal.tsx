@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { translateApiError } from "@/lib/i18n/apiErrors";
 
-export function UploadModal({ onClose, onUploaded }: { onClose: () => void; onUploaded: () => void }) {
+export function UploadModal({ onClose, onUploaded }: { onClose: () => void; onUploaded: (songId?: string) => void }) {
   const { t } = useLocale();
   const [file, setFile] = useState<File | null>(null);
   const [cover, setCover] = useState<File | null>(null);
@@ -45,7 +45,7 @@ export function UploadModal({ onClose, onUploaded }: { onClose: () => void; onUp
       return;
     }
 
-    onUploaded();
+    onUploaded(data?.songId);
     onClose();
   }
 
