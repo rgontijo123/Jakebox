@@ -15,7 +15,7 @@ import {
   readSongAudio,
 } from "@/lib/storage";
 import { deriveFallbackTitle } from "@/lib/lyrics";
-import { VOICE_EXPIRED, VOICE_FAILED } from "@/lib/voiceErrors";
+import { VOICE_EXPIRED, VOICE_FAILED, REFERENCE_COPYRIGHT, REFERENCE_FAILED, LYRICS_COPYRIGHT } from "@/lib/voiceErrors";
 import { generateCoverArt } from "@/lib/coverArt";
 import { publishTempPublicUrl, cleanupTempPublicUrl } from "@/lib/publicHost";
 import { notifyGenerationSettled } from "@/lib/notify";
@@ -155,6 +155,8 @@ export async function runGenerationJob(
           });
           throw new MusicGenerationError(VOICE_EXPIRED, 400);
         }
+        // refused lyrics aren't the voice's fault: keep that reason
+        if (err instanceof MusicGenerationError && err.code === "copyright") throw err;
         throw new MusicGenerationError(VOICE_FAILED, err instanceof MusicGenerationError ? err.status : 502);
       }
     } else if (params.referenceSong) {
@@ -167,6 +169,12 @@ export async function runGenerationJob(
       );
       try {
         result = await generateWithReference(withTask, publicUrl);
+      } catch (err) {
+        console.error("Generation with reference song failed", params.referenceSong.id, err);
+        const copyright =
+          err instanceof MusicGenerationError &&
+          (err.code === "copyright" || /copyright|existing recording/i.test(err.message));
+        throw new MusicGenerationError(copyright ? REFERENCE_COPYRIGHT : REFERENCE_FAILED, 400);
       } finally {
         await cleanupTempPublicUrl(objectKey);
       }
@@ -234,7 +242,9 @@ export async function runGenerationJob(
     // nothing logged anywhere to explain it.
     console.error("Generation job failed", generationId, err);
     const message =
-      err instanceof MusicGenerationError
+      err instanceof MusicGenerationError && err.code === "copyright"
+        ? LYRICS_COPYRIGHT
+        : err instanceof MusicGenerationError
         ? err.message
         : err instanceof Error
           ? `Generation failed: ${err.message}`

@@ -505,6 +505,18 @@ export const DICTIONARY = {
     en: "it was interrupted (the server restarted). Your credits were returned, please try again",
     pt: "foi interrompida (o servidor reiniciou). Seus créditos foram devolvidos, tente de novo",
   },
+  err_failure_reference_copyright: {
+    en: "the music service refused the reference song: it matches a recording that already exists (copyright). Try another reference, or generate without one. Your credits were refunded.",
+    pt: "o serviço de música recusou a música de referência: ela é igual a uma gravação que já existe (direitos autorais). Use outra referência ou gere sem referência. Seus créditos foram devolvidos.",
+  },
+  err_failure_reference: {
+    en: "the reference song couldn't be used. Try again, or generate without a reference. Your credits were refunded.",
+    pt: "não foi possível usar a música de referência. Tente de novo ou gere sem referência. Seus créditos foram devolvidos.",
+  },
+  err_failure_lyrics_copyright: {
+    en: "the music service refused the lyrics because they look like an existing song (copyright). Change the lyrics and try again. Your credits were refunded.",
+    pt: "o serviço de música recusou a letra porque ela parece com uma música que já existe (direitos autorais). Mude a letra e tente de novo. Seus créditos foram devolvidos.",
+  },
   err_failure_provider: {
     en: "the music service couldn't create this track",
     pt: "o serviço de música não conseguiu criar esta faixa",

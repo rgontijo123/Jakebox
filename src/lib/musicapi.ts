@@ -85,7 +85,13 @@ function stripStageDirections(lyricsText: string): string {
 }
 
 type SonicSong = { audio_url?: string; title?: string; state?: string; duration?: string; image_url?: string };
-type SonicTask = { data?: SonicSong[]; error?: string; type?: string };
+type SonicTask = { data?: SonicSong[]; error?: string; type?: string; message?: string; reason_code?: string };
+
+/** MusicAPI's own explanation of a failure (docs.musicapi.ai/error-handling):
+ * `message` plus a `reason_code` such as "copyright" or "moderation". */
+function apiFailure(body: SonicTask | null, fallback: string, status: number) {
+  return new MusicApiError(body?.message ?? body?.error ?? fallback, status, body?.reason_code);
+}
 
 const TERMINAL_FAILURE = /fail|error|reject|cancel/i;
 
@@ -105,10 +111,15 @@ async function pollUntilDone(taskId: string, headers: Record<string, string>): P
     // error, just keep polling.
     if (res.status !== 202 && !res.ok) {
       const body = await res.json().catch(() => null);
-      throw new MusicApiError(body?.error ?? `MusicAPI status check failed (${res.status})`, res.status);
+      throw apiFailure(body, `MusicAPI status check failed (${res.status})`, res.status);
     }
     if (res.ok) {
       const data = (await res.json()) as SonicTask;
+      // a refused/failed task answers 200 with type "forbidden"/"failed"/
+      // "api_error" and no songs -- without this it was polled for 12 min
+      if (data.type && data.type !== "not_ready" && !data.data?.length) {
+        throw apiFailure(data, `MusicAPI task failed (${data.type})`, 502);
+      }
       const songs = data.data ?? [];
       const failed = songs.find((s) => TERMINAL_FAILURE.test(s.state ?? ""));
       if (failed) {
@@ -314,7 +325,7 @@ export async function generateWithPersona(
   );
   if (!createRes.ok) {
     const body = await createRes.json().catch(() => null);
-    throw new MusicApiError(body?.error ?? `MusicAPI persona request failed (${createRes.status})`, createRes.status);
+    throw apiFailure(body, `MusicAPI persona request failed (${createRes.status})`, createRes.status);
   }
   const created = (await createRes.json()) as { task_id?: string };
   const taskId = created.task_id;
@@ -353,16 +364,27 @@ export async function generateWithReference(
     requestBody.prompt = stripStageDirections(params.lyricsText);
   }
 
+  // upload-cover checks the uploaded audio before answering: the docs ask for
+  // a client timeout of at least 240s (45s here made every attempt fail)
   const createRes = await fetchWithTimeout(
     `${BASE_URL}/api/v1/sonic/upload-cover`,
     { method: "POST", headers, body: JSON.stringify(requestBody) },
-    45_000,
+    300_000,
   );
   if (!createRes.ok) {
     const body = await createRes.json().catch(() => null);
-    throw new MusicApiError(body?.error ?? `MusicAPI upload-cover request failed (${createRes.status})`, createRes.status);
+    throw apiFailure(body, `MusicAPI upload-cover request failed (${createRes.status})`, createRes.status);
   }
-  const created = (await createRes.json()) as { task_id?: string };
+  const created = (await createRes.json()) as {
+    task_id?: string;
+    steps?: { upload?: { success?: boolean; error?: string; reason_code?: string } };
+  };
+  // e.g. "This audio matches an existing recording in our catalog."
+  const upload = created.steps?.upload;
+  if (upload && upload.success === false) {
+    const copyright = upload.reason_code === "copyright" || /copyright|existing recording/i.test(upload.error ?? "");
+    throw new MusicApiError(upload.error ?? "Reference upload failed", 400, copyright ? "copyright" : upload.reason_code);
+  }
   const taskId = created.task_id;
   if (!taskId) throw new MusicApiError("MusicAPI upload-cover response didn't include a task_id", 502);
 
