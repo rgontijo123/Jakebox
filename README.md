@@ -34,3 +34,24 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## E-mail (Resend)
+
+Env vars on Render:
+
+| Var | What |
+| --- | --- |
+| `RESEND_API_KEY` | Without it no email is sent (only logged). |
+| `EMAIL_FROM` | Must be on the verified domain, e.g. `Jakebox <noreply@jakeboxmusic.com>`. The default `onboarding@resend.dev` only delivers to the Resend account owner. |
+| `CONTACT_EMAIL` | Contact form inbox and reply-to of every email (default `contact@jakeboxmusic.com`). |
+| `OWNER_NOTIFY_EMAIL` | Where owner notices go (signups, songs, payments); default `CONTACT_EMAIL`. |
+| `OWNER_NOTIFY` | `off` silences owner notices. Actions by owner/admin accounts never notify. |
+| `APP_URL` | Base of every link in emails, including password resets (default `https://jakeboxmusic.com`). |
+
+What gets sent: welcome, password reset/changed, "your song is ready" / "couldn't be made" (one per submission, users can turn these off at `/unsubscribe`), purchase receipt, contact form, feedback, storage alert, and owner notices for signups, songs, failures, payments and cancellations (`src/lib/notify.ts`).
+
+DNS (Cloudflare): DKIM (`resend._domainkey`) and the `send` subdomain are set up. Add DMARC so Gmail/Yahoo don't send mail to spam:
+
+```
+TXT  _dmarc  "v=DMARC1; p=none; rua=mailto:contact@jakeboxmusic.com"
+```

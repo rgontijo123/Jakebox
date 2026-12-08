@@ -6,13 +6,16 @@ const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KE
 // swap EMAIL_FROM to a verified domain address once this goes to real users.
 const FROM = process.env.EMAIL_FROM ?? "Jakebox <onboarding@resend.dev>";
 
-const APP_URL = process.env.APP_URL ?? "https://jakeboxmusic.com";
+export const APP_URL = process.env.APP_URL ?? "https://jakeboxmusic.com";
 
 type EmailLocale = "en" | "pt";
 
+// Where the /contact form lands -- override with CONTACT_EMAIL on Render.
+const CONTACT_TO = process.env.CONTACT_EMAIL ?? "contact@jakeboxmusic.com";
+
 /** Shared look for account emails: dark header, one paragraph block, an
  * optional gold button, small footer. Inline styles only (email clients). */
-function layout(bodyHtml: string, button?: { label: string; url: string }) {
+function layout(bodyHtml: string, button?: { label: string; url: string }, footerHtml = "") {
   const cta = button
     ? `<p style="margin:28px 0"><a href="${button.url}" style="background:#F5B900;color:#000;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:999px;display:inline-block">${button.label}</a></p>`
     : "";
@@ -25,7 +28,7 @@ function layout(bodyHtml: string, button?: { label: string; url: string }) {
     </div>
     <p style="font-size:12px;color:#71717a;text-align:center;margin-top:16px">
       Jakebox · <a href="${APP_URL}" style="color:#71717a">jakeboxmusic.com</a> · contact@jakeboxmusic.com
-    </p>
+    </p>${footerHtml ? `\n    <p style="font-size:12px;color:#71717a;text-align:center;margin-top:4px">${footerHtml}</p>` : ""}
   </div>
 </body></html>`;
 }
@@ -35,7 +38,8 @@ async function send(to: string, subject: string, html: string, what: string) {
     console.warn(`RESEND_API_KEY not set -- skipping "${what}" email to ${to}`);
     return false;
   }
-  const { error } = await resend.emails.send({ from: FROM, to, subject, html });
+  // replies ("just answer this email") reach the contact inbox
+  const { error } = await resend.emails.send({ from: FROM, to, replyTo: CONTACT_TO, subject, html });
   if (error) {
     console.error(`"${what}" email failed`, error);
     return false;
@@ -86,10 +90,10 @@ export async function sendWelcomeEmail(to: string, freeSongs: number, locale: Em
     layout(
       pt
         ? `<p>Sua conta no Jakebox está pronta. 🎶</p>
-           <p>Você ganhou <b>${freeSongs} músicas grátis</b> para experimentar: escolha um gênero, escreva a letra e o Jakebox cria uma música original com videoclipe em poucos minutos.</p>
+           <p>Você ganhou <b>${freeSongs} músicas grátis</b> para experimentar: escolha um gênero, escreva a letra e o Jakebox cria uma música original em poucos minutos. Quando quiser, gere também o vídeo vertical para postar nas redes.</p>
            <p>Quando quiser continuar criando, é só escolher um plano mensal ou um pacote de créditos.</p>`
         : `<p>Your Jakebox account is ready. 🎶</p>
-           <p>You've got <b>${freeSongs} free songs</b> to try it out: pick a genre, write your lyrics and Jakebox turns it into an original song with a video clip in minutes.</p>
+           <p>You've got <b>${freeSongs} free songs</b> to try it out: pick a genre, write your lyrics and Jakebox turns it into an original song in minutes. Whenever you like, make a vertical video of it to post on social media.</p>
            <p>When you want to keep creating, pick a monthly plan or a credit pack.</p>`,
       { label: pt ? "Criar minha primeira música" : "Create my first song", url: `${APP_URL}/create` },
     ),
@@ -97,8 +101,6 @@ export async function sendWelcomeEmail(to: string, freeSongs: number, locale: Em
   );
 }
 
-// Where the /contact form lands -- override with CONTACT_EMAIL on Render.
-const CONTACT_TO = process.env.CONTACT_EMAIL ?? "contact@jakeboxmusic.com";
 
 export type ContactMessage = {
   name: string;
@@ -133,21 +135,175 @@ export async function sendContactEmail(msg: ContactMessage): Promise<boolean> {
     // answering the email goes straight to the visitor
     replyTo: msg.email,
     subject: `Contato pelo site: ${msg.name}`,
-    html: `
-      <table cellpadding="4">
-        ${rows
-          .filter(([, v]) => v)
-          .map(([k, v]) => `<tr><td><b>${k}</b></td><td>${escapeHtml(v!)}</td></tr>`)
-          .join("")}
-      </table>
-      <p style="white-space:pre-wrap">${escapeHtml(msg.message)}</p>
-    `,
+    html: layout(`
+      <p><b>Nova mensagem pelo formulário de contato.</b> Responder este e-mail responde direto para a pessoa.</p>
+      ${detailsTable(rows)}
+      <p style="white-space:pre-wrap;background:#f4f4f5;padding:12px;border-radius:8px">${escapeHtml(msg.message)}</p>
+    `),
   });
   if (error) {
     console.error("Contact email failed", error);
     return false;
   }
   return true;
+}
+
+/** Label/value rows, empty values skipped; values are escaped here. */
+function detailsTable(rows: [string, string | number | null | undefined][]) {
+  return `<table cellpadding="4" style="border-collapse:collapse;font-size:14px">${rows
+    .filter(([, v]) => v !== null && v !== undefined && v !== "")
+    .map(([k, v]) => `<tr><td style="color:#71717a;padding-right:12px;vertical-align:top">${k}</td><td>${escapeHtml(String(v))}</td></tr>`)
+    .join("")}</table>`;
+}
+
+// ---- Notices to the owner -------------------------------------------------
+
+// Where owner notices go: OWNER_NOTIFY_EMAIL, else the contact inbox.
+// OWNER_NOTIFY=off silences them (storage alerts are separate and stay on).
+const OWNER_NOTIFY_TO = process.env.OWNER_NOTIFY_EMAIL || CONTACT_TO;
+const ownerNotifyEnabled = () => process.env.OWNER_NOTIFY !== "off";
+
+export type OwnerNotice = {
+  subject: string;
+  intro: string;
+  rows: [string, string | number | null | undefined][];
+  link?: { label: string; url: string };
+};
+
+/** "Someone signed up / made a song / paid": a short note to the owner's
+ * inbox. Never throws -- callers fire and forget. */
+export async function sendOwnerNotification(n: OwnerNotice): Promise<boolean> {
+  if (!ownerNotifyEnabled()) return false;
+  try {
+    return await send(
+      OWNER_NOTIFY_TO,
+      `Jakebox: ${n.subject}`,
+      layout(`<p>${n.intro}</p>${detailsTable(n.rows)}`, n.link),
+      `owner notice (${n.subject})`,
+    );
+  } catch (err) {
+    console.error("owner notice failed", err);
+    return false;
+  }
+}
+
+// ---- Notices to the user --------------------------------------------------
+
+function unsubscribeFooter(url: string | undefined, pt: boolean) {
+  if (!url) return "";
+  return pt
+    ? `Não quer mais receber avisos das suas músicas? <a href="${url}" style="color:#71717a">Desativar estes e-mails</a>`
+    : `Don't want notices about your songs? <a href="${url}" style="color:#71717a">Turn these emails off</a>`;
+}
+
+export type SongReadyOpts = {
+  locale: EmailLocale;
+  titles: string[];
+  failed: number;
+  url: string;
+  unsubscribeUrl?: string;
+};
+
+/** One email per submission (all its versions), once they all finished. */
+export async function sendSongReadyEmail(to: string, o: SongReadyOpts) {
+  const pt = o.locale === "pt";
+  const list = o.titles.map((t) => `<li>${escapeHtml(t)}</li>`).join("");
+  const many = o.titles.length > 1;
+  const failedNote =
+    o.failed > 0
+      ? pt
+        ? `<p>${o.failed === 1 ? "Uma versão não pôde ser gerada" : `${o.failed} versões não puderam ser geradas`} e os créditos dela${o.failed === 1 ? "" : "s"} já foram devolvidos.</p>`
+        : `<p>${o.failed === 1 ? "One version couldn't be made" : `${o.failed} versions couldn't be made`}; the credits for ${o.failed === 1 ? "it" : "them"} are already back in your account.</p>`
+      : "";
+  return send(
+    to,
+    pt ? (many ? "Suas músicas estão prontas! 🎶" : "Sua música está pronta! 🎶") : many ? "Your songs are ready! 🎶" : "Your song is ready! 🎶",
+    layout(
+      (pt
+        ? `<p>${many ? "Suas músicas ficaram prontas" : "Sua música ficou pronta"} no Jakebox:</p>`
+        : `<p>${many ? "Your songs are ready" : "Your song is ready"} on Jakebox:</p>`) +
+        `<ul style="padding-left:20px">${list}</ul>${failedNote}` +
+        (pt
+          ? "<p>Ouça, baixe o MP3 ou gere o vídeo vertical para postar nas redes.</p>"
+          : "<p>Listen, download the MP3 or make the vertical video to post on social media.</p>"),
+      { label: pt ? "Ouvir agora" : "Listen now", url: o.url },
+      unsubscribeFooter(o.unsubscribeUrl, pt),
+    ),
+    "song ready",
+  );
+}
+
+export type GenerationFailedOpts = {
+  locale: EmailLocale;
+  reason: string;
+  url: string;
+  unsubscribeUrl?: string;
+};
+
+export async function sendGenerationFailedEmail(to: string, o: GenerationFailedOpts) {
+  const pt = o.locale === "pt";
+  return send(
+    to,
+    pt ? "Não conseguimos gerar sua música" : "We couldn't make your song",
+    layout(
+      pt
+        ? `<p>Infelizmente a sua música não pôde ser gerada desta vez.</p>
+           <p><b>Motivo:</b> ${escapeHtml(o.reason)}</p>
+           <p>Nada foi cobrado: os créditos voltaram para a sua conta. Você pode tentar de novo quando quiser.</p>`
+        : `<p>Unfortunately your song couldn't be made this time.</p>
+           <p><b>Reason:</b> ${escapeHtml(o.reason)}</p>
+           <p>You weren't charged: the credits are back in your account. You can try again whenever you like.</p>`,
+      { label: pt ? "Tentar de novo" : "Try again", url: o.url },
+      unsubscribeFooter(o.unsubscribeUrl, pt),
+    ),
+    "generation failed",
+  );
+}
+
+export type ReceiptOpts = {
+  locale: EmailLocale;
+  /** e.g. "Pacote Standard" / "Plano Criador" */
+  item: string;
+  amountCents: number;
+  currency: string;
+  /** what it added, e.g. "1600 créditos" / "30 músicas por mês" */
+  granted: string;
+  renewal?: boolean;
+};
+
+export function formatMoney(cents: number, currency: string, locale: EmailLocale) {
+  try {
+    return new Intl.NumberFormat(locale === "pt" ? "pt-BR" : "en-US", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
+  } catch {
+    return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
+  }
+}
+
+/** Purchase confirmation. Always sent (it's a receipt, not a notice). */
+export async function sendPurchaseReceiptEmail(to: string, o: ReceiptOpts) {
+  const pt = o.locale === "pt";
+  const amount = formatMoney(o.amountCents, o.currency, o.locale);
+  return send(
+    to,
+    pt
+      ? o.renewal ? "Seu plano do Jakebox foi renovado" : "Pagamento confirmado no Jakebox"
+      : o.renewal ? "Your Jakebox plan was renewed" : "Payment confirmed on Jakebox",
+    layout(
+      (pt
+        ? `<p>${o.renewal ? "Seu plano foi renovado." : "Recebemos o seu pagamento, obrigado!"} 🎶</p>`
+        : `<p>${o.renewal ? "Your plan was renewed." : "We received your payment, thank you!"} 🎶</p>`) +
+        detailsTable([
+          [pt ? "Item" : "Item", o.item],
+          [pt ? "Valor" : "Amount", amount],
+          [pt ? "Adicionado" : "Added", o.granted],
+        ]) +
+        (pt
+          ? "<p>O recibo oficial do pagamento é enviado pelo Stripe. Qualquer dúvida, é só responder este e-mail.</p>"
+          : "<p>The official payment receipt is sent by Stripe. Any questions, just reply to this email.</p>"),
+      { label: pt ? "Criar uma música" : "Create a song", url: `${APP_URL}/create` },
+    ),
+    "purchase receipt",
+  );
 }
 
 export type FeedbackRequestOpts = { locale: EmailLocale | null; name: string | null; songs: number; formUrl: string };

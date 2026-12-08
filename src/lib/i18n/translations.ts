@@ -151,13 +151,13 @@ export const DICTIONARY = {
   },
   home_faq4_q: { en: "Does every song come with a video?", pt: "Toda música vem com videoclipe?" },
   home_faq4_a: {
-    en: "Yes. Each song gets a vertical music video with its cover art, ready to post on social media.",
-    pt: "Sim. Cada música ganha um videoclipe vertical com a capa, pronto para postar nas redes sociais.",
+    en: "Yes. Any song can get a vertical music video with its cover art, ready to post on social media: it's made when you download it, in about a minute.",
+    pt: "Sim. Qualquer música pode ganhar um videoclipe vertical com a capa, pronto para postar nas redes sociais: ele é gerado na hora em que você baixa, em cerca de um minuto.",
   },
   home_faq5_q: { en: "How long does it take?", pt: "Quanto tempo demora?" },
   home_faq5_a: {
-    en: "Usually just a few minutes for the song. The video is created right after.",
-    pt: "Normalmente poucos minutos para a música. O videoclipe é criado logo em seguida.",
+    en: "Usually just a few minutes for the song, and we email you when it's ready. The video is made whenever you download it.",
+    pt: "Normalmente poucos minutos para a música, e avisamos por e-mail quando ficar pronta. O videoclipe é gerado quando você baixar.",
   },
 
   // Auth
@@ -226,8 +226,8 @@ export const DICTIONARY = {
     pt: "músicas de 60 segundos (músicas mais longas custam mais)",
   },
   pack_feature_1: {
-    en: "Full song generation: audio + an auto-made vertical video clip",
-    pt: "Geração completa da música: áudio + um videoclipe vertical criado automaticamente",
+    en: "Full song generation: audio + a vertical video clip whenever you want it",
+    pt: "Geração completa da música: áudio + um videoclipe vertical sempre que você quiser",
   },
   pack_feature_2: {
     en: "Works with voice cloning and reference-song remixing too",
@@ -259,8 +259,8 @@ export const DICTIONARY = {
   plan_per_month: { en: "/month", pt: "/mês" },
   plan_songs_per_month: { en: "songs per month", pt: "músicas por mês" },
   plan_feature_1: {
-    en: "Audio + an auto-made vertical video clip for every song",
-    pt: "Áudio + um videoclipe vertical criado automaticamente em cada música",
+    en: "Audio + a vertical video clip for every song, made on demand",
+    pt: "Áudio + um videoclipe vertical para cada música, gerado quando você pedir",
   },
   plan_feature_2: {
     en: "Songs refill every month (unused songs don't carry over)",
@@ -1041,6 +1041,22 @@ export const DICTIONARY = {
     en: "Too many messages in a short time. Please try again later.",
     pt: "Muitas mensagens em pouco tempo. Tente de novo mais tarde.",
   },
+  unsub_title: { en: "Song emails", pt: "E-mails das suas músicas" },
+  unsub_on: {
+    en: "{email} gets an email when a song is ready or couldn't be made.",
+    pt: "{email} recebe um e-mail quando uma música fica pronta ou não pôde ser gerada.",
+  },
+  unsub_off: {
+    en: "Song emails are off for {email}.",
+    pt: "Os e-mails das músicas estão desativados para {email}.",
+  },
+  unsub_turn_off: { en: "Turn these emails off", pt: "Desativar estes e-mails" },
+  unsub_turn_on: { en: "Turn them back on", pt: "Voltar a receber" },
+  unsub_note: {
+    en: "Payment receipts and account emails (like password resets) are always sent.",
+    pt: "Comprovantes de pagamento e e-mails da conta (como redefinir a senha) continuam sendo enviados.",
+  },
+  unsub_invalid: { en: "This link is invalid or has expired.", pt: "Este link é inválido ou expirou." },
   feedback_title: { en: "What do you think of Jakebox?", pt: "O que você achou do Jakebox?" },
   feedback_body: {
     en: "Jakebox is brand new and your opinion shapes what comes next. Everything is optional: answer what you want.",

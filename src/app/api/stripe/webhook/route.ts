@@ -4,6 +4,7 @@ import { stripe } from "@/lib/stripe";
 import { db } from "@/lib/db";
 import { grantPurchase } from "@/lib/credits";
 import { getPack, getPlan } from "@/lib/pricing";
+import { notifyPayment, notifySubscriptionCanceled } from "@/lib/notify";
 
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -64,6 +65,13 @@ export async function POST(req: Request) {
     });
 
     await grantPurchase(userId, pack.credits, payment.id);
+    await notifyPayment({
+      userId,
+      item: { pt: `Pacote ${pack.name}`, en: `${pack.name} pack` },
+      granted: { pt: `${pack.credits} créditos`, en: `${pack.credits} credits` },
+      amountCents: payment.amountUsdCents,
+      currency: payment.currency,
+    });
   }
 
   if (event.type === "invoice.paid") {
@@ -132,6 +140,14 @@ async function handleInvoicePaid(invoice: Stripe.Invoice) {
     if ((err as { code?: string })?.code === "P2002") return;
     throw err;
   }
+  await notifyPayment({
+    userId,
+    item: { pt: `Plano ${plan.name}`, en: `${plan.nameEn} plan` },
+    granted: { pt: `${plan.songsPerMonth} músicas por mês`, en: `${plan.songsPerMonth} songs a month` },
+    amountCents: invoice.amount_paid,
+    currency: invoice.currency,
+    renewal: invoice.billing_reason !== "subscription_create",
+  });
 }
 
 async function syncSubscription(subscription: Stripe.Subscription, deleted: boolean) {
@@ -142,6 +158,7 @@ async function syncSubscription(subscription: Stripe.Subscription, deleted: bool
   if (!user || (user.stripeSubscriptionId && user.stripeSubscriptionId !== subscription.id)) return;
 
   if (deleted) {
+    void notifySubscriptionCanceled(user.id, getPlan(user.planId ?? "")?.name ?? user.planId);
     await db.user.update({
       where: { id: user.id },
       data: {

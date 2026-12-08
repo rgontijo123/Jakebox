@@ -52,30 +52,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   });
 }
 
-// Songs whose video is already being rendered on this instance -- repeated
-// clicks (seen in production: 9 in 30s) used to start one encode each.
+// Renders run in the background: an encode can take longer than a proxy
+// (Cloudflare: 100s) keeps a request open. The client keeps POSTing --
+// 202 while it's rendering, 200 once the file is there -- then GETs it.
+// Songs being rendered on this instance (repeated clicks, seen in
+// production: 9 in 30s, used to start one encode each):
 const rendering = new Set<string>();
+// Songs whose last render failed, so the next poll reports it (once).
+const failed = new Set<string>();
 
-/** Makes sure the song's video is on disk, rendering it if needed. */
-export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
-  }
+type OwnedSong = NonNullable<Awaited<ReturnType<typeof loadOwnedSong>>>;
 
-  const { id } = await params;
-  const song = await loadOwnedSong(id, session.user.id, session.user.role);
-  if (!song) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-  if (await videoFileExists(song.videoUrl)) {
-    return NextResponse.json({ ok: true });
-  }
-  if (rendering.has(song.id)) {
-    return NextResponse.json({ error: "Video already being generated" }, { status: 409 });
-  }
-
-  rendering.add(song.id);
+async function renderVideo(song: OwnedSong) {
   try {
     await pruneVideoCache();
     const audio = await readSongAudio(song.audioUrl);
@@ -97,11 +85,36 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       await saveSongThumbnail(thumbnailUrl, thumbnail);
     }
     await db.song.update({ where: { id: song.id }, data: { videoUrl: videoKey, thumbnailUrl } });
-    return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("On-demand video generation failed", err);
-    return NextResponse.json({ error: "Video generation failed" }, { status: 500 });
+    console.error("On-demand video generation failed", song.id, err);
+    failed.add(song.id);
   } finally {
     rendering.delete(song.id);
   }
+}
+
+/** Makes sure the song's video is on disk: 200 when it is, 202 while it's
+ * being rendered (starting the render if needed), 500 if it failed. */
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  const { id } = await params;
+  const song = await loadOwnedSong(id, session.user.id, session.user.role);
+  if (!song) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  if (await videoFileExists(song.videoUrl)) {
+    return NextResponse.json({ ok: true });
+  }
+  if (failed.delete(song.id)) {
+    return NextResponse.json({ error: "Video generation failed" }, { status: 500 });
+  }
+  if (!rendering.has(song.id)) {
+    rendering.add(song.id);
+    void renderVideo(song);
+  }
+  return NextResponse.json({ rendering: true }, { status: 202 });
 }

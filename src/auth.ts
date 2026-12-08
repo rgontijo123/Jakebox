@@ -92,7 +92,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (account && (account.provider === "google" || account.provider === "facebook")) {
         // No Account/Session tables -- OAuth identity isn't persisted, just
         // the resulting User row, found-or-created by email on every sign-in.
-        const dbUser = await upsertOAuthUser(user.email ?? "", user.name);
+        const dbUser = await upsertOAuthUser(user.email ?? "", user.name, account.provider);
         token.id = dbUser.id;
         token.role = dbUser.role;
         token.name = dbUser.displayName ?? user.name ?? undefined;

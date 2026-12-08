@@ -63,6 +63,10 @@ model User {
   // Set once the "how are you liking Jakebox?" email went out, so it's sent
   // at most once per account (see src/lib/feedbackRequest.ts).
   feedbackRequestedAt DateTime?
+  // "Your song is ready" / "generation failed" emails; turned off from
+  // the link in those emails (/unsubscribe). Receipts and account emails
+  // are always sent.
+  emailNotifications Boolean @default(true)
   // Where the account came from (src/lib/signupSource.ts): "instagram",
   // "linkedin", "search", "direct"... plus the referring site and the first
   // page seen. Null for accounts older than this field.

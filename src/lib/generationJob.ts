@@ -18,6 +18,7 @@ import { deriveFallbackTitle } from "@/lib/lyrics";
 import { VOICE_EXPIRED, VOICE_FAILED } from "@/lib/voiceErrors";
 import { generateCoverArt } from "@/lib/coverArt";
 import { publishTempPublicUrl, cleanupTempPublicUrl } from "@/lib/publicHost";
+import { notifyGenerationSettled } from "@/lib/notify";
 
 export type GenerationJobParams = {
   stylePrompt: string;
@@ -88,6 +89,7 @@ export async function recoverInterruptedGenerations(): Promise<void> {
       if (tooOld) {
         await refundForGeneration(g.userId, g.id);
         await db.generation.update({ where: { id: g.id }, data: { status: "failed", errorMessage: "Interrupted" } });
+        await notifyGenerationSettled(g.id);
         continue;
       }
       console.log(`[generation] recovering ${g.id} (${resumable ? `resuming task ${g.jobTaskId}` : "restarting"})`);
@@ -221,6 +223,7 @@ export async function runGenerationJob(
         completedAt: new Date(),
       },
     });
+    await notifyGenerationSettled(generationId);
   } catch (err) {
     // Same lesson as voice-personas' fix: swallowing the raw error here
     // (previously only ever surfacing err.message for a MusicGenerationError,
@@ -241,5 +244,6 @@ export async function runGenerationJob(
       where: { id: generationId },
       data: { status: "failed", errorMessage: message },
     });
+    await notifyGenerationSettled(generationId);
   }
 }

@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { FREE_TRIAL_SONGS } from "@/lib/pricing";
 import { sendWelcomeEmail } from "@/lib/email";
+import { notifySignup } from "@/lib/notify";
 import { getLocale } from "@/lib/i18n/server";
 import { cookies } from "next/headers";
 import { SOURCE_COOKIE, parseSourceCookie } from "@/lib/signupSource";
@@ -12,7 +13,7 @@ const TOS_VERSION = "2026-07-13";
  * by email (same identity as a Credentials account with that email, so a
  * user who signed up with a password can also sign in with Google/Facebook
  * using the same address and land on the same account). */
-export async function upsertOAuthUser(email: string, name: string | null | undefined) {
+export async function upsertOAuthUser(email: string, name: string | null | undefined, provider = "google") {
   const normalizedEmail = email.trim().toLowerCase();
   const existing = await db.user.findUnique({ where: { email: normalizedEmail } });
   if (existing) {
@@ -49,5 +50,6 @@ export async function upsertOAuthUser(email: string, name: string | null | undef
   await sendWelcomeEmail(user.email, FREE_TRIAL_SONGS, locale).catch((err) =>
     console.error("welcome email failed", err),
   );
+  void notifySignup(user.id, provider);
   return user;
 }

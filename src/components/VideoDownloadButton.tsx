@@ -27,13 +27,14 @@ export function VideoDownloadButton({
     setBusy(true);
     setFailed(false);
     try {
-      // 409: another click is already rendering it -- wait for that one
+      // 202 (or 409 from an older server): still rendering -- poll for up
+      // to ~10 minutes; a long song takes a minute or two to encode
       let res = await fetch(`/api/songs/${songId}/video`, { method: "POST" });
-      for (let i = 0; res.status === 409 && i < 60; i++) {
+      for (let i = 0; (res.status === 202 || res.status === 409) && i < 200; i++) {
         await new Promise((r) => setTimeout(r, 3000));
         res = await fetch(`/api/songs/${songId}/video`, { method: "POST" });
       }
-      if (!res.ok) throw new Error(String(res.status));
+      if (res.status !== 200) throw new Error(String(res.status));
       window.location.href = `/api/songs/${songId}/video?download=1`;
     } catch {
       setFailed(true);

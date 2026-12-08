@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { sendPasswordResetEmail } from "@/lib/email";
+import { APP_URL, sendPasswordResetEmail } from "@/lib/email";
 import { getLocale } from "@/lib/i18n/server";
 import { createPasswordResetUrl } from "@/lib/passwordReset";
 
@@ -20,7 +20,9 @@ export async function POST(req: Request) {
   const user = await db.user.findUnique({ where: { email } });
   if (!user) return genericResponse;
 
-  const origin = req.headers.get("origin") ?? new URL(req.url).origin;
+  // never the request's Origin/Host: anyone can forge those and get the
+  // emailed link (and its token) pointing at their own site
+  const origin = APP_URL;
   const resetUrl = await createPasswordResetUrl(user.id, origin);
 
   await sendPasswordResetEmail(user.email, resetUrl, await getLocale());

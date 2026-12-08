@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { FREE_TRIAL_SONGS } from "@/lib/pricing";
 import { sendWelcomeEmail } from "@/lib/email";
+import { notifySignup } from "@/lib/notify";
 import { getLocale } from "@/lib/i18n/server";
 import { cookies } from "next/headers";
 import { SOURCE_COOKIE, parseSourceCookie } from "@/lib/signupSource";
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
     const isOwner = !!process.env.OWNER_EMAIL && email === process.env.OWNER_EMAIL.trim().toLowerCase();
 
     const locale = await getLocale();
-    await db.user.create({
+    const created = await db.user.create({
       data: {
         email,
         passwordHash,
@@ -58,6 +59,7 @@ export async function POST(req: Request) {
     await sendWelcomeEmail(email, FREE_TRIAL_SONGS, locale).catch((err) =>
       console.error("welcome email failed", err),
     );
+    void notifySignup(created.id, "password");
 
     return NextResponse.json({ ok: true });
   } catch (err) {
