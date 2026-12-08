@@ -198,3 +198,29 @@ export async function notifySubscriptionCanceled(userId: string, planName: strin
     console.error("[notify] cancel notice failed", userId, err);
   }
 }
+
+// ---- Music providers out of balance ---------------------------------------
+
+const OUT_OF_CREDITS = /credits? is not enough|not enough credits|insufficient (credits|balance|funds)|balance|quota|payment required|402/i;
+const PROVIDER_ALERT_EVERY_MS = 6 * 3600_000;
+const lastProviderAlert = new Map<string, number>();
+
+/** When a music provider fails because its account ran out of credits, tell
+ * the owner (at most every 6h per provider) -- otherwise the first sign is
+ * users' failed songs. Other errors are ignored here. */
+export function reportProviderFailure(provider: string, err: unknown) {
+  const message = err instanceof Error ? err.message : String(err);
+  const status = (err as { status?: number } | null)?.status;
+  if (!OUT_OF_CREDITS.test(message) && status !== 402) return;
+  const now = Date.now();
+  if (now - (lastProviderAlert.get(provider) ?? 0) < PROVIDER_ALERT_EVERY_MS) return;
+  lastProviderAlert.set(provider, now);
+  void sendOwnerNotification({
+    subject: `provedor "${provider}" sem créditos`,
+    intro: `O provedor de música <b>${provider}</b> recusou uma geração por falta de saldo. Enquanto não for recarregado, as músicas que dependem dele vão falhar (os créditos dos usuários são devolvidos).`,
+    rows: [
+      ["Provedor", provider],
+      ["Mensagem", message],
+    ],
+  });
+}

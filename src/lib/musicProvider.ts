@@ -15,6 +15,7 @@
  * configured provider in the order fails does generateMusic actually throw,
  * with the last provider's error. */
 
+import { reportProviderFailure } from "@/lib/notify";
 import * as treblo from "@/lib/treblo";
 import * as mureka from "@/lib/mureka";
 import * as musicapi from "@/lib/musicapi";
@@ -67,6 +68,7 @@ export async function generateMusic(params: GenerateMusicParams): Promise<Genera
     } catch (err) {
       lastError = err;
       console.warn(`Music provider "${name}" failed, falling through to the next one`, err);
+      reportProviderFailure(name, err);
     }
   }
   throw lastError;

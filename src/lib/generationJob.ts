@@ -18,7 +18,7 @@ import { deriveFallbackTitle } from "@/lib/lyrics";
 import { VOICE_EXPIRED, VOICE_FAILED, REFERENCE_COPYRIGHT, REFERENCE_FAILED, LYRICS_COPYRIGHT } from "@/lib/voiceErrors";
 import { generateCoverArt } from "@/lib/coverArt";
 import { publishTempPublicUrl, cleanupTempPublicUrl } from "@/lib/publicHost";
-import { notifyGenerationSettled } from "@/lib/notify";
+import { notifyGenerationSettled, reportProviderFailure } from "@/lib/notify";
 
 export type GenerationJobParams = {
   stylePrompt: string;
@@ -148,6 +148,7 @@ export async function runGenerationJob(
         // Voices made before their recording was kept on R2 can't be used
         // any more: flag them so the voice picker asks for a new recording.
         console.error("Generation with voice persona failed", params.personaId, err);
+        reportProviderFailure("musicapi", err);
         if (err instanceof Error && /no longer available/i.test(err.message)) {
           await db.voicePersona.updateMany({
             where: { personaId: params.personaId },
@@ -171,6 +172,7 @@ export async function runGenerationJob(
         result = await generateWithReference(withTask, publicUrl);
       } catch (err) {
         console.error("Generation with reference song failed", params.referenceSong.id, err);
+        reportProviderFailure("musicapi", err);
         const copyright =
           err instanceof MusicGenerationError &&
           (err.code === "copyright" || /copyright|existing recording/i.test(err.message));
