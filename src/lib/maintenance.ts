@@ -2,13 +2,13 @@ import { getToken } from "next-auth/jwt";
 import { NextResponse, type NextRequest } from "next/server";
 
 /** Temporary "we're under maintenance" screen. ON by default while this ships
- * (site closed until Monday, December 14, 2026): it covers every page until
+ * (site closed until Tuesday, December 15, 2026): it covers every page until
  * MAINTENANCE_MODE=off is set on Render or MAINTENANCE_DEFAULT goes back to
  * "off". It can always be previewed at /maintenance. Staff who are logged in keep seeing the real
  * site, and /login stays reachable so they can log in. API routes are never
  * blocked (Stripe webhooks, sign-in callbacks, songs already in progress). */
 const MAINTENANCE_DEFAULT: "on" | "off" = "on";
-const BACK_ON = "Monday, December 14";
+const BACK_ON = "Tuesday, December 15";
 
 export async function maintenanceResponse(request: NextRequest): Promise<NextResponse | null> {
   const path = request.nextUrl.pathname;
