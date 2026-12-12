@@ -1,17 +1,19 @@
 import { getToken } from "next-auth/jwt";
 import { NextResponse, type NextRequest } from "next/server";
 
-/** Temporary "we're under maintenance" screen. MAINTENANCE_MODE=on (Render env)
- * shows it on every page; any other value is business as usual. It can always
- * be previewed at /maintenance. Staff who are logged in keep seeing the real
+/** Temporary "we're under maintenance" screen. ON by default while this ships
+ * (site closed until Monday, December 14, 2026): it covers every page until
+ * MAINTENANCE_MODE=off is set on Render or MAINTENANCE_DEFAULT goes back to
+ * "off". It can always be previewed at /maintenance. Staff who are logged in keep seeing the real
  * site, and /login stays reachable so they can log in. API routes are never
  * blocked (Stripe webhooks, sign-in callbacks, songs already in progress). */
+const MAINTENANCE_DEFAULT: "on" | "off" = "on";
 const BACK_ON = "Monday, December 14";
 
 export async function maintenanceResponse(request: NextRequest): Promise<NextResponse | null> {
   const path = request.nextUrl.pathname;
   if (path === "/maintenance") return page(200);
-  if (process.env.MAINTENANCE_MODE !== "on") return null;
+  if ((process.env.MAINTENANCE_MODE || MAINTENANCE_DEFAULT) !== "on") return null;
   if (path === "/login") return null;
   // a 503 to Render's health check would make it think the app is down
   if (request.headers.get("user-agent")?.startsWith("Render/")) return null;

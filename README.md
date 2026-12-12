@@ -58,4 +58,4 @@ TXT  _dmarc  "v=DMARC1; p=none; rua=mailto:contact@jakeboxmusic.com"
 
 ## Maintenance page
 
-Set `MAINTENANCE_MODE=on` on Render to show the maintenance screen on every page; remove it (or set `off`) to bring the site back. Preview it any time at `/maintenance`. Logged-in owner/admin accounts still see the real site, and API routes keep working. Text and date: `src/lib/maintenance.ts`.
+`MAINTENANCE_MODE` on Render (`on`/`off`) decides whether every page shows the maintenance screen; without it, `MAINTENANCE_DEFAULT` in `src/lib/maintenance.ts` applies. The site as it was before the December 2026 maintenance is tagged `site-antes-da-manutencao`. Preview it any time at `/maintenance`. Logged-in owner/admin accounts still see the real site, and API routes keep working. Text and date: `src/lib/maintenance.ts`.
