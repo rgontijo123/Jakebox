@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { maintenanceResponse } from "@/lib/maintenance";
 import { LANG_HEADER } from "@/lib/i18n/langHeader";
 import { SOURCE_COOKIE, classifySource } from "@/lib/signupSource";
 
@@ -27,7 +28,10 @@ function externalSource(request: NextRequest) {
  * engines can crawl each language at its own URL — the hreflang alternates
  * point here) and remembers it in the same cookie the language switch uses.
  * Also remembers the first outside source of a visitor (signup attribution). */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  const maintenance = await maintenanceResponse(request);
+  if (maintenance) return maintenance;
+
   const lang = request.nextUrl.searchParams.get("lang");
   const pinLang = lang === "pt" || lang === "en";
   const source = request.cookies.has(SOURCE_COOKIE) ? null : externalSource(request);
