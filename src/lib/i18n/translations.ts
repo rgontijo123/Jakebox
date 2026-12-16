@@ -611,6 +611,22 @@ export const DICTIONARY = {
     en: "Generating cover…",
     pt: "Gerando capa…",
   },
+  list_rename: {
+    en: "Rename",
+    pt: "Mudar o nome",
+  },
+  list_rename_prompt: {
+    en: "Song name:",
+    pt: "Nome da música:",
+  },
+  list_rename_failed: {
+    en: "Couldn't rename the song. Please try again.",
+    pt: "Não foi possível mudar o nome. Tente de novo.",
+  },
+  list_download_cover: {
+    en: "Download cover (3000×3000, for DistroKid and stores)",
+    pt: "Baixar capa (3000×3000, para DistroKid e lojas)",
+  },
   list_copyright: {
     en: "Authorship & copyright record",
     pt: "Registro de autoria e direitos autorais",

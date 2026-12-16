@@ -135,6 +135,19 @@ export function WorkspaceList({
     if (res.ok) load();
   }
 
+  async function handleRename(songId: string, currentTitle: string, e: React.MouseEvent) {
+    e.stopPropagation();
+    const title = prompt(t("list_rename_prompt"), currentTitle)?.trim();
+    if (!title || title === currentTitle) return;
+    const res = await fetch(`/api/songs/${songId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    });
+    if (res.ok) load();
+    else alert(t("list_rename_failed"));
+  }
+
   async function handleRegenerateCover(songId: string, e: React.MouseEvent) {
     e.stopPropagation();
     setRegeneratingCoverId(songId);
@@ -324,6 +337,14 @@ export function WorkspaceList({
                       ⟳
                     </button>
                     <button
+                      onClick={(e) => handleRename(row.song!.id, row.song!.title, e)}
+                      title={t("list_rename")}
+                      aria-label={t("list_rename")}
+                      className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-zinc-800 text-base leading-none"
+                    >
+                      ✏️
+                    </button>
+                    <button
                       onClick={(e) => handleRegenerateCover(row.song!.id, e)}
                       disabled={regeneratingCoverId === row.song.id}
                       title={regeneratingCoverId === row.song.id ? t("list_regen_cover_busy") : t("list_regen_cover")}
@@ -336,6 +357,17 @@ export function WorkspaceList({
                         "🎨"
                       )}
                     </button>
+                    {row.song.hasThumbnail && (
+                      <a
+                        href={`/api/songs/${row.song.id}/thumbnail?download=1`}
+                        onClick={(e) => e.stopPropagation()}
+                        title={t("list_download_cover")}
+                        aria-label={t("list_download_cover")}
+                        className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-zinc-800 text-base leading-none"
+                      >
+                        🖼️
+                      </a>
+                    )}
                     <a
                       href={`/api/songs/${row.song.id}/copyright`}
                       onClick={(e) => e.stopPropagation()}

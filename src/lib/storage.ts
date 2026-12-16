@@ -1,4 +1,4 @@
-import { mkdir, writeFile, readFile, rename, unlink } from "node:fs/promises";
+import { rm, mkdir, writeFile, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 
 /** Local-disk storage for generated audio/video, kept outside `public/` so
@@ -46,6 +46,10 @@ export async function saveSongVideo(storageKey: string, buffer: Buffer): Promise
 
 export async function readSongVideo(storageKey: string): Promise<Buffer> {
   return readFile(path.join(VIDEOS_ROOT, storageKey));
+}
+
+export async function deleteSongVideo(storageKey: string): Promise<void> {
+  await rm(path.join(VIDEOS_ROOT, storageKey), { force: true });
 }
 
 export function newVideoStorageKey(generationId: string): string {
