@@ -74,13 +74,16 @@ function buildTags(params: GenerateMusicParams): string {
   return `${languagePrefix}${params.stylePrompt}. ${VOCAL_HINT}. ${PACING_HINT}. ${INSTRUMENT_HINT}.`;
 }
 
-// Same rationale as treblo.ts/mureka.ts: [Verse]/[Chorus] structure markers
-// and {...} non-sung stage-direction cues are this app's display-side
-// convention -- strip before sending so cue text can't get literally sung.
+// Sonic is Suno-compatible: Suno reads [Verse], [Chorus] and lines like
+// [Verse 2 - Male, Robotic Vocoder] as meta tags -- they shape the song's
+// structure and who sings each part, and are not sung -- so they are sent
+// (stripping them is why vocal cues in the lyrics had no effect). Only
+// {...} lines, this app's non-sung stage-direction cues, are stripped.
+// treblo.ts/mureka.ts still strip both: those models aren't Suno-style.
 function stripStageDirections(lyricsText: string): string {
   return lyricsText
     .split("\n")
-    .filter((line) => !/^\s*[[{][^\]}]*[\]}]\s*$/.test(line))
+    .filter((line) => !/^\s*\{[^}]*\}\s*$/.test(line))
     .join("\n");
 }
 

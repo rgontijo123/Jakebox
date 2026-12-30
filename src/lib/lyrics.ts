@@ -71,7 +71,8 @@ export function deriveFallbackTitle(lyricsText: string, stylePrompt: string): st
   const firstLine = lyricsText
     .split("\n")
     .map((l) => l.trim())
-    .find((l) => l && !TAG_RE.test(l));
+    // also skip "(Robot Female, whisper)"-style cue lines: they named songs
+    .find((l) => l && !TAG_RE.test(l) && !/^\([^)]*\)$/.test(l));
 
   const title = firstLine ?? stylePrompt;
   const trimmed = title.trim();

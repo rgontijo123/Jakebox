@@ -71,13 +71,14 @@ function buildTags(params: GenerateMusicParams): string {
   return `${languagePrefix}${params.stylePrompt}. ${VOCAL_HINT}. ${PACING_HINT}. ${INSTRUMENT_HINT}.`;
 }
 
-// Same rationale as the other providers: [Verse]/[Chorus] structure markers
-// and {...} non-sung stage-direction cues are this app's display-side
-// convention -- strip before sending so cue text can't get literally sung.
+// Same as musicapi.ts: this is a Suno-style model, which reads [Verse] or
+// [Verse 2 - Male, Robotic Vocoder] lines as meta tags (structure and who
+// sings) without singing them -- so they are sent. Only {...} lines, this
+// app's non-sung stage-direction cues, are stripped.
 function stripStageDirections(lyricsText: string): string {
   return lyricsText
     .split("\n")
-    .filter((line) => !/^\s*[[{][^\]}]*[\]}]\s*$/.test(line))
+    .filter((line) => !/^\s*\{[^}]*\}\s*$/.test(line))
     .join("\n");
 }
 
