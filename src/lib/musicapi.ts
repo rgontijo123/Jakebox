@@ -300,7 +300,9 @@ export async function createVoicePersona(audioUrl: string): Promise<{ personaId:
   const taskId = created.task_id;
   if (!taskId) throw new MusicApiError("MusicAPI create-voice response didn't include a task_id", 502);
 
-  const maxAttempts = 36; // ~3 min at 5s intervals -- voice cloning is a lighter job than a full song
+  // ~15 min at 5s intervals: cloning waits in the same queue as songs, which
+  // has taken 5+ min at busy times -- 3 min made new voices time out.
+  const maxAttempts = 180;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let res: Response;
     try {
@@ -314,9 +316,14 @@ export async function createVoicePersona(audioUrl: string): Promise<{ personaId:
       throw new MusicApiError(body?.error ?? `MusicAPI voice status check failed (${res.status})`, res.status);
     }
     if (res.ok) {
-      const data = (await res.json()) as { data?: { persona_id?: string; name?: string } };
+      const data = (await res.json()) as Omit<SonicTask, "data"> & { data?: { persona_id?: string; name?: string } };
       const personaId = data.data?.persona_id;
       if (personaId) return { personaId, name: data.data?.name ?? null };
+      // a refused/failed task answers 200 with a type other than "not_ready":
+      // stop here instead of polling until the timeout
+      if (data.type && data.type !== "not_ready") {
+        throw new MusicApiError(data.message ?? data.error ?? `MusicAPI voice creation failed (${data.type})`, 502, data.reason_code);
+      }
     }
     await new Promise((r) => setTimeout(r, 5000));
   }

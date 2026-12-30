@@ -6,12 +6,22 @@ import { publishPublicFile, cleanupTempPublicUrl, voiceSourceKey, PublicHostUnav
 import { createVoicePersona, MusicApiError } from "@/lib/musicapi";
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20MB -- generous for a <=60s recording
+const STALE_PENDING_MS = 20 * 60 * 1000;
+const VOICE_INTERRUPTED = "Voice creation was interrupted -- please record again";
 
 export async function GET() {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
+
+  // Cloning runs in the server process: a restart or deploy mid-clone loses
+  // it and the voice would say "preparing" forever. Past the poll budget
+  // (~15 min) it can't finish any more, so mark it failed.
+  await db.voicePersona.updateMany({
+    where: { userId: session.user.id, status: "pending", createdAt: { lt: new Date(Date.now() - STALE_PENDING_MS) } },
+    data: { status: "failed", errorMessage: VOICE_INTERRUPTED },
+  });
 
   const personas = await db.voicePersona.findMany({
     where: { userId: session.user.id },
